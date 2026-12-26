@@ -357,7 +357,7 @@ scene['Keyboard opening and layout'] = 'ISO WK, shown with Swedish legends.'
 scene['Materials'] = 'Appearance matched visually to vendor images. Custom procedural walnut and licensed Cherry-profile CAD. Physical samples not measured.'
 scene['Foundation reference'] = 'https://www.swagkey.kr/1733221419/?idx=1575'
 
-case_mat = material('Case | black anodized aluminum, preview', (0.022, 0.025, 0.029), 0.35, 0.72)
+case_mat = material('Case | satin black anodized aluminum', (0.022, 0.025, 0.029), 0.48, 0.72)
 plate = material('Interior | dark placeholder', (0.025, 0.028, 0.032), 0.56)
 rubber = material('Feet | silicone placeholder', (0.018, 0.018, 0.019), 0.83)
 def srgb_channel(channel):
@@ -385,7 +385,7 @@ legend_font.pack()
 bpy.data.texts.new('Adwaita font license').write((ROOT / 'assets' / 'Adwaita-LICENSE.txt').read_text())
 wood = material('Walnut | provisional grain', (0.15, 0.062, 0.026), 0.44)
 grain(wood)
-black_bar = material('Bar | black anodized aluminum, preview', (0.012, 0.015, 0.018), 0.38, 0.72)
+black_bar = material('Bar | satin black anodized aluminum', (0.012, 0.015, 0.018), 0.46, 0.72)
 wool = material('Deskmat | charcoal wool preview', (0.009, 0.0105, 0.014), 0.94)
 wool_texture(wool)
 table = material('Backdrop | neutral graphite', (0.046, 0.049, 0.055), 0.86)
