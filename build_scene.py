@@ -1,4 +1,6 @@
 import math
+import argparse
+import sys
 from pathlib import Path
 
 import bpy
@@ -30,6 +32,10 @@ MAT_DEPTH = 400.05
 MAT_THICKNESS = 3.5
 MAT_CORK = .8
 
+parser = argparse.ArgumentParser(description='Build and render the Keycult TKL study.')
+parser.add_argument('--keycaps', choices=('foundation', 'noire', 'dualshot2'), default='foundation')
+keycap_kit = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []).keycaps
+
 # Lower front and rear profiles also define how the stainless insert wraps under
 # the rear wall. The side profile starts at a fixed distance below the deck, so
 # the upper wall follows the deck slope and the side taper deepens toward the rear.
@@ -45,7 +51,9 @@ LOWER_CASE_PROFILE = [
 ]
 SIDE_BEVEL_INSETS = [4.85, 4.60, 3.96, 2.77, 1.39, .44, .07, 0]
 SIDE_UPPER_WALL = 15.0
-FRONT_BEVEL_RISE = 10.4
+FRONT_LOWER_INSETS = [1.50, 1.20, .84, .48, .23, .08, .02, 0]
+FRONT_BEVEL_RISE = 12.2
+FRONT_TOP_RECESS = 1.05
 
 
 def metres(point):
@@ -160,16 +168,17 @@ def shell(name, rings, materials, seam_positions=None):
 def keyboard_case(mat):
     half = KEYBOARD_WIDTH/2
     rings = []
-    for (height, side, front, rear, radius), side_inset in zip(
-            LOWER_CASE_PROFILE, SIDE_BEVEL_INSETS, strict=True):
+    for (height, side, _, rear, radius), side_inset, front_inset in zip(
+            LOWER_CASE_PROFILE, SIDE_BEVEL_INSETS, FRONT_LOWER_INSETS, strict=True):
         rise_fraction = height / LOWER_CASE_PROFILE[-1][0]
         ring = []
-        for x, y in outline(-half+side, half-side, front, KEYBOARD_DEPTH-rear, radius):
+        for x, y in outline(-half+side, half-side, front_inset, KEYBOARD_DEPTH-rear, radius):
             # Ease the side taper into the shorter front and rear profiles.
             side_weight = (abs(x) - (half-side-radius)) / radius
             side_weight = min(1.0, max(0.0, side_weight))
             side_weight = side_weight**2 * (3 - 2*side_weight)
-            side_height = CASE_FRONT + (CASE_REAR-CASE_FRONT)*y/KEYBOARD_DEPTH - SIDE_UPPER_WALL
+            rear_side_height = CASE_REAR-SIDE_UPPER_WALL
+            side_height = FRONT_BEVEL_RISE + (rear_side_height-FRONT_BEVEL_RISE)*y/KEYBOARD_DEPTH
             face_height = FRONT_BEVEL_RISE if y < KEYBOARD_DEPTH/2 else LOWER_CASE_PROFILE[-1][0]
             z = FEET + rise_fraction * (face_height + side_weight * (side_height-face_height))
             x -= math.copysign(side_weight * (side_inset-side), x)
@@ -180,9 +189,11 @@ def keyboard_case(mat):
     # either side of the main machining facet.
     for inset, drop in [(0,.53), (.04,.43), (.10,.34), (.39,.08), (.49,.025), (.54,0)]:
         ring = []
-        for x, y in outline(-half+inset, half-inset, inset, KEYBOARD_DEPTH-inset,
+        deck_front = FRONT_TOP_RECESS+inset
+        deck_rear = KEYBOARD_DEPTH-inset
+        for x, y in outline(-half+inset, half-inset, deck_front, deck_rear,
                             2.56-inset):
-            normalized_depth = (y-inset)/(KEYBOARD_DEPTH-2*inset)
+            normalized_depth = (y-deck_front)/(deck_rear-deck_front)
             deck_height = FEET + CASE_FRONT + (CASE_REAR-CASE_FRONT)*normalized_depth
             ring.append((x, y, deck_height-drop))
         rings.append(ring)
@@ -431,7 +442,9 @@ bpy.ops.object.delete(use_global=False)
 scene = bpy.context.scene
 scene.unit_settings.system = 'METRIC'
 scene.unit_settings.length_unit = 'MILLIMETERS'
-scene['Study status'] = 'ISO WK with Cherry-profile CAD and Foundation CYL R2 row assignment. Exterior case and finish approximated.'
+keycap_name = {'foundation': 'GMK Foundation CYL R2', 'noire': 'GMK CYL Noire R2',
+               'dualshot2': 'GMK CYL Dualshot 2'}[keycap_kit]
+scene['Study status'] = f'ISO WK with Cherry-profile CAD and {keycap_name}. Exterior case and finish approximated.'
 scene['Cherry profile geometry'] = 'Santiago Castelo, endeavoursc/cherry-mx-keycaps (MIT), FBX at ac20c0f.'
 bpy.data.texts.new('Cherry CAD license').write((ROOT / 'assets' / 'Cherry-MIT.txt').read_text())
 scene['Foot assumptions (mm)'] = 'Keyboard 1.75 mm free height, 1.15 mm into wool. Rest pads 0.9 mm free height, 0.4 mm into wool. Rounded foot seats and placement inferred from underside photos.'
@@ -453,7 +466,7 @@ def srgb_channel(channel):
 
 
 def cap_color(name, rgb, roughness=0.46, specular=0.22):
-    mat = material('Foundation | ' + name, tuple(map(srgb_channel, rgb)), roughness)
+    mat = material(keycap_name + ' | ' + name, tuple(map(srgb_channel, rgb)), roughness)
     mat.node_tree.nodes.get('Principled BSDF').inputs['Specular IOR Level'].default_value = specular
     return mat
 
@@ -467,6 +480,33 @@ cap_orange = cap_color('orange Super', (193, 81, 26))
 cap_teal = cap_color('teal Alt', (25, 82, 91))
 ink_on_light = cap_color('taupe legends', (43, 36, 24), 0.61, 0.035)
 ink_on_dark = cap_color('CP-style cream legends', (239, 230, 207), 0.55, 0.07)
+if keycap_kit == 'noire':
+    noire_black = cap_color('black keycaps', (32, 31, 30))
+    noire_cream = cap_color('warm ivory novelty', (223, 212, 190))
+elif keycap_kit == 'dualshot2':
+    dual_gray = cap_color('console gray', (121, 124, 128))
+    dual_ink = cap_color('dark legends', (24, 25, 27), .55, .07)
+    dual_accents = {
+        'red': cap_color('red', (217, 46, 41)),
+        'yellow': cap_color('yellow', (231, 180, 39)),
+        'teal': cap_color('teal', (40, 169, 180)),
+        'blue': cap_color('blue', (40, 123, 194)),
+    }
+
+
+def cap_style(label, foundation_mat):
+    if keycap_kit == 'noire':
+        return (noire_cream, noire_black) if label == 'Esc' else (noire_black, noire_cream)
+    if keycap_kit == 'dualshot2':
+        arrows = {'←': 'yellow', '↑': 'red', '↓': 'teal', '→': 'blue'}
+        marks = {'Esc': 'red', 'Backspace': 'red', 'Tab': 'yellow', 'Caps Lock': 'teal',
+                 'ISO Enter': 'teal', 'Shift': 'blue'}
+        if label in arrows:
+            return dual_accents[arrows[label]], dual_ink
+        return dual_gray, dual_accents[marks[label]] if label in marks else dual_ink
+    return foundation_mat, ink_on_light if foundation_mat == cap_a else ink_on_dark
+
+
 legend_font = bpy.data.fonts.load(str(ROOT / 'assets' / 'AdwaitaSans-Regular.ttf'))
 legend_font.pack()
 bpy.data.texts.new('Adwaita font license').write((ROOT / 'assets' / 'Adwaita-LICENSE.txt').read_text())
@@ -485,7 +525,7 @@ case['Front height without feet (mm)'] = CASE_FRONT
 case['Rear height without feet (mm)'] = CASE_REAR
 case['Additional feet (mm)'] = FEET
 case['Typing angle (degrees)'] = TYPING_ANGLE
-case['Upper side wall above taper (mm, inferred)'] = SIDE_UPPER_WALL
+case['Upper rear side wall above taper (mm, inferred)'] = SIDE_UPPER_WALL
 case['Front roundover rise (mm, inferred)'] = FRONT_BEVEL_RISE
 field_left = -174
 nav_left = field_left + 15.25 * UNIT
@@ -522,19 +562,31 @@ insert_mat = material('Baseplate | mirror-polished stainless steel', (.64, .65, 
 insert = rear_reveal('No. 2 TKL | stainless steel baseplate', rear_half_width-.17,
                      FEET+.015, rear_join_z-.14, rear_top_radius-.13,
                      138.9, KEYBOARD_DEPTH-rear_setback, insert_mat)
-floor_shape = outline(-171.25, 171.25, 8.75, 142.1, 3.25)
+def stepped_plate_outline(half_width, front, back, radius):
+    profile = outline(-half_width, half_width, front+1.55, back, radius)
+    step_x = half_width-19.5
+    front_ear = front+1.55
+    return [(-step_x, front_ear), (-step_x+.45, front+.20),
+            (-step_x+.80, front), (step_x-.80, front),
+            (step_x-.45, front+.20), (step_x, front_ear), *profile]
+
+
+floor_shape = stepped_plate_outline(171.25, 8.75, 142.1, 3.25)
 floor_pocket = flat_prism('Baseplate underside pocket tool', floor_shape, FEET-3.0, FEET+1.50)
 subtract(case, floor_pocket)
-plate_shape = outline(-171.04, 171.04, 9.0, 141.86, 3.2)
+plate_shape = stepped_plate_outline(171.04, 9.0, 141.86, 3.2)
 plate_surface_z = FEET+.07
 plate_floor = flat_prism('Stainless underside', plate_shape, plate_surface_z, FEET+1.37, insert_mat)
 union(insert, plate_floor)
-# A narrow machined land runs along the front long edge of the stainless face.
-land = [(-175, 8.0), (175, 8.0), (175, 14.6), (-175, 14.6)]
-land_tool = solid('Underside edge land tool',
-                  [(x, y, plate_surface_z-.8) for x, y in land],
-                  [(x, y, plate_surface_z+(.58 if y == 8.0 else .03)) for x, y in land])
-subtract(insert, land_tool)
+# Blend the broad underside face into the upturned rear flange. The free plate
+# photograph shows a continuous curved turn rather than a shelf across the face.
+return_profile = [(138.85, -.8), (143.4, -.8), (143.4, 3.2),
+                  (142.55, 1.74), (142.16, 1.02), (141.70, .56),
+                  (141.14, .29), (140.48, .13), (139.75, .075), (138.85, .045)]
+return_tool = solid('Smooth stainless return tool',
+                    [(-175, y, FEET+z) for y, z in return_profile],
+                    [(175, y, FEET+z) for y, z in return_profile])
+subtract(insert, return_tool)
 engrave_key(insert, plate_surface_z)
 
 for x0 in (-169.25, 145.25):
@@ -626,20 +678,24 @@ def cap_object(label, template, x, y, mat):
     return obj, tree, width
 
 
-def legend(cap, surface, label, x, y, size, material):
+def legend(cap, surface, label, x, y, size, ink):
     if not label:
         return
     text = bpy.data.curves.new('Legend | ' + label, 'FONT')
     text.font = legend_font
     text.body = label
     text.size = size / 1000
-    text.materials.append(ink_on_light if material == cap_a else ink_on_dark)
+    text.materials.append(ink)
     obj = bpy.data.objects.new('Legend source', text)
     bpy.context.collection.objects.link(obj)
     bpy.context.view_layer.update()
     mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     bpy.data.objects.remove(obj, do_unlink=True)
     bpy.data.curves.remove(text)
+    place_legend(cap, surface, label, mesh, x, y)
+
+
+def place_legend(cap, surface, label, mesh, x=0, y=0):
     obj = bpy.data.objects.new('Legend | ' + label, mesh)
     bpy.context.collection.objects.link(obj)
     obj.parent = cap
@@ -654,6 +710,26 @@ def legend(cap, surface, label, x, y, size, material):
     mesh.update()
 
 
+def noire_esc_mark(cap, surface, ink):
+    vertices = []
+    faces = []
+    for radius in (1.45, 2.45, 3.45):
+        start = len(vertices)
+        for i in range(25):
+            angle = i*math.pi/24
+            for r in (radius-.18, radius+.18):
+                vertices.append(metres((r*math.cos(angle), -2+r*math.sin(angle), 0)))
+        faces.extend((i, i+1, i+3, i+2) for i in range(start, start+48, 2))
+    dot = len(vertices)
+    vertices.extend(metres((.82*math.cos(i*math.tau/24), 3.0+.82*math.sin(i*math.tau/24), 0))
+                    for i in range(24))
+    faces.append(tuple(range(dot, dot+24)))
+    mesh = bpy.data.meshes.new('Noire | arch and dot novelty')
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(ink)
+    place_legend(cap, surface, 'Noire arch and dot', mesh)
+
+
 dual_legends = {
     '§': ('½', '§'), '1': ('!', '1'), '2': ('"', '2'), '3': ('#', '3'),
     '4': ('¤', '4'), '5': ('%', '5'), '6': ('&', '6'), '7': ('/', '7'),
@@ -665,6 +741,7 @@ modifier_legends = {'Backspace': '← Backspace', 'Tab': '⇥ Tab', 'Shift': '�
 
 
 def key(label, x, y, units, row, mat):
+    mat, ink = cap_style(label, mat)
     profile = (1, 1, 2, 3, 4, 4)[row]
     if units == 6.25:
         template = 'Convex_6.25u'
@@ -673,6 +750,9 @@ def key(label, x, y, units, row, mat):
     else:
         template = f'R{profile}_{units:g}u'
     obj, surface, width = cap_object(label, template, x, y, mat)
+    if keycap_kit == 'noire' and label == 'Esc':
+        noire_esc_mark(obj, surface, ink)
+        return
     pos_x = -width / 2 + 4.0
     if label in dual_legends:
         marks = [(dual_legends[label][0], 2.45, 4.2), (dual_legends[label][1], -1.65, 4.2)]
@@ -682,14 +762,15 @@ def key(label, x, y, units, row, mat):
     else:
         marks = [(modifier_legends.get(label, label), 1.65, 5.75 if len(label) == 1 else 3.75)]
     for mark, y_in_cap, size in marks:
-        legend(obj, surface, mark, pos_x, y_in_cap, size, mat)
+        legend(obj, surface, mark, pos_x, y_in_cap, size, ink)
 
 
 def iso_enter():
     width = 1.5 * UNIT
     y = 7 + 3 * UNIT
-    obj, surface, _ = cap_object('ISO Enter', 'R2-R3_ISO_Enter', main_right - width / 2, y, cap_b)
-    legend(obj, surface, '↵ Enter', -7.0, 9.0, 3.75, cap_b)
+    mat, ink = cap_style('ISO Enter', cap_b)
+    obj, surface, _ = cap_object('ISO Enter', 'R2-R3_ISO_Enter', main_right - width / 2, y, mat)
+    legend(obj, surface, '↵ Enter', -7.0, 9.0, 3.75, ink)
 
 
 bottom = [
@@ -697,6 +778,11 @@ bottom = [
     ('', 6.25, cap_a), ('Alt', 1.25, cap_teal), ('Super', 1.25, cap_b),
     ('Menu', 1.25, cap_b), ('Control', 1.25, cap_red),
 ]
+if keycap_kit != 'foundation':
+    bottom[4] = ('Alt Gr', 1.25, cap_b)
+if keycap_kit == 'dualshot2':
+    bottom[1] = ('Start', 1.25, cap_b)
+    bottom[5] = ('Select', 1.25, cap_b)
 rows = [
     bottom,
     [('Shift', 1.25, cap_green)] + [(letter, 1, cap_a) for letter in '<ZXCVBNM,.-'] + [('Shift', 2.75, cap_green)],
@@ -786,11 +872,11 @@ for face in deskmat.data.polygons[:ring_size+1]:
     face.material_index = 1
 bevel(deskmat, .13)
 scene['Deskmat reference'] = 'Dense anthracite Merino fiber and thin cork backing modeled from the supplied close-up. Medium Plus footprint, 38 × 15.75 in, retained as the layout assumption.'
-scene['Edge geometry'] = 'The side taper starts about 15 mm below the sloped deck and rolls in more strongly near the underside. The rear baseplate reveal has its own lower seam. Estimated visually from the supplied Raw photos.'
+scene['Edge geometry'] = 'The rounded front shoulder is about 12 mm above the underside. The deck edge is slightly behind that shoulder, and the side taper rises toward the rear. Estimated visually from the supplied photos.'
 scene['Raw profile reference'] = 'https://keycult.com/products/no-2-tkl-raw-edition'
 scene['Rear reference'] = 'https://keycult.com/pages/no-2-build-log and Keycult No. 2/TKL Rev. 2 Matte Black & Blue Waves product photos.'
 scene['Rear revisions'] = 'The baseplate follows the lower rear contour, with radiused upper ends and a chassis rim around the corners. The USB-C counterbore crosses the join. Dimensions are inferred visually.'
-scene['Underside'] = 'Nearly flush polished stainless insert, with a front edge land, four rounded corner foot seats and a shallow engraved key. Form based on the supplied underside photos and published polished stainless photographs.'
+scene['Underside'] = 'Nearly flush polished stainless insert with a continuous rear return, stepped front mounting edge, recessed feet and engraved key. Contours inferred from the supplied whole-board and removed-plate photos.'
 scene['Stainless steel finish reference'] = 'https://geon.works/products/keycult-no-2-tkl-bottom'
 scene['Lighting'] = 'Directional broad key, low fill and edge light; dark charcoal wool.'
 level_box('Studio backdrop', -1500, 1500, -1500, 1500, -30, -MAT_THICKNESS-.1, table)
@@ -865,6 +951,7 @@ corner = camera('09 | Low rear corner reference', (295, 251, 78), (69, 108, 20),
 underside = camera('10 | Recessed stainless underside', (64, -137, -385), (0, 68, 3), 465)
 full_mat = camera('11 | Full desk mat and keyboard', (0, mat_center_y, 950),
                   (0, mat_center_y, 0), 1045, (0, 0, 0))
+front_face = camera('12 | Direct front profile', (0, -530, 145), (0, 38, 19), 410)
 profile_rim = softbox('Chassis profile only | grazing strip', (335, -305, 53), (40, 48, 10), 4, .45, .09)
 profile_rim.hide_render = True
 profile_rim.hide_viewport = True
@@ -896,9 +983,8 @@ for screen in bpy.data.screens:
             area.spaces.active.region_3d.view_perspective = 'CAMERA'
 scene.render.filepath = '//Keycult_No2_Render.png'
 bpy.context.preferences.filepaths.save_version = 0
-bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'Keycult_No2_TKL_Reviderad.blend'))
-
-for cam, name, height in [
+foundation_views = [
+    (front_face, 'Keycult_No2_TKL_Framsida.png', 535),
     (full_mat, 'Keycult_No2_TKL_Deskmat.png', 720),
     (case_profile, 'Keycult_No2_TKL_Chassiprofil.png', 890),
     (side, 'Keycult_No2_TKL_Sidoprofil.png', 500),
@@ -909,36 +995,54 @@ for cam, name, height in [
     (left, 'Keycult_No2_TKL_Snedvy_Vanster.png', 950),
     (detail, 'Keycult_No2_TKL_Detalj.png', 900),
     (front_edge, 'Keycult_No2_TKL_Framfas.png', 850),
-]:
+]
+
+variant_views = {
+    'noire': ('Keycult_No2_TKL_GMK_Noire.blend',
+              'Keycult_No2_TKL_GMK_Noire_Snedvy.png', 'Keycult_No2_TKL_GMK_Noire_Ovanifran.png'),
+    'dualshot2': ('Keycult_No2_TKL_GMK_Dualshot_2.blend',
+                  'Keycult_No2_TKL_GMK_Dualshot_2_Snedvy.png', 'Keycult_No2_TKL_GMK_Dualshot_2_Ovanifran.png'),
+}
+if keycap_kit in variant_views:
+    project, perspective, overhead = variant_views[keycap_kit]
+    views = [(hero, perspective, 950), (top, overhead, 915)]
+else:
+    project = 'Keycult_No2_TKL_Reviderad.blend'
+    views = foundation_views
+bpy.ops.wm.save_as_mainfile(filepath=str(OUT / project))
+
+for cam, name, height in views:
     scene.camera = cam
     profile_light.hide_render = cam not in (side, corner)
     rear_light.hide_render = cam not in (rear, corner)
     front_light.hide_render = cam != front_edge
-    profile_rim.hide_render = cam != case_profile
+    profile_rim.hide_render = cam not in (case_profile, front_face)
     for part in rest_parts:
-        part.hide_render = cam == case_profile
+        part.hide_render = cam in (case_profile, front_face)
     scene.render.resolution_y = height
     scene.render.filepath = str(OUT / name)
     bpy.ops.render.render(write_still=True)
 
-# Flip the assembled keyboard onto its keycaps to match the underside photos.
-keyboard_contact.rotation_euler.x = math.pi - math.atan2(CASE_REAR-CASE_FRONT, KEYBOARD_DEPTH)
-keyboard_contact.location = metres((0, KEYBOARD_DEPTH, 0))
-bpy.context.view_layer.update()
-footprint_z = min((obj.matrix_world @ Vector(vertex)).z
-                  for obj in keyboard_contact.children_recursive if obj.type == 'MESH'
-                  for vertex in obj.bound_box)
-keyboard_contact.location.z = -.0005 - footprint_z
-for part in rest_parts:
-    part.hide_render = True
-front_light.hide_render = True
-under_fill.hide_render = False
-# Keep the large softbox reflection below white so the cut edges of the key read.
-rim_light.data.energy *= .18
-under_fill.data.energy *= .45
-underside.location = metres((164, -258, 435))
-point_at(underside, (0, 70, 28))
-scene.camera = underside
-scene.render.resolution_y = 870
-scene.render.filepath = str(OUT / 'Keycult_No2_TKL_Undersida.png')
-bpy.ops.render.render(write_still=True)
+if keycap_kit == 'foundation':
+    # Flip the assembled keyboard onto its keycaps to match the underside photos.
+    keyboard_contact.rotation_euler.x = math.pi - math.atan2(CASE_REAR-CASE_FRONT, KEYBOARD_DEPTH)
+    keyboard_contact.location = metres((0, KEYBOARD_DEPTH, 0))
+    bpy.context.view_layer.update()
+    footprint_z = min((obj.matrix_world @ Vector(vertex)).z
+                      for obj in keyboard_contact.children_recursive if obj.type == 'MESH'
+                      for vertex in obj.bound_box)
+    keyboard_contact.location.z = -.0005 - footprint_z
+    for part in rest_parts:
+        part.hide_render = True
+    front_light.hide_render = True
+    profile_rim.hide_render = True
+    under_fill.hide_render = False
+    # Keep the large softbox reflection below white so the cut edges of the key read.
+    rim_light.data.energy *= .18
+    under_fill.data.energy *= .45
+    underside.location = metres((164, -258, 435))
+    point_at(underside, (0, 70, 28))
+    scene.camera = underside
+    scene.render.resolution_y = 870
+    scene.render.filepath = str(OUT / 'Keycult_No2_TKL_Undersida.png')
+    bpy.ops.render.render(write_still=True)
