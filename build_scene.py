@@ -481,8 +481,8 @@ cap_teal = cap_color('teal Alt', (25, 82, 91))
 ink_on_light = cap_color('taupe legends', (43, 36, 24), 0.61, 0.035)
 ink_on_dark = cap_color('CP-style cream legends', (239, 230, 207), 0.55, 0.07)
 if keycap_kit == 'noire':
-    noire_black = cap_color('black keycaps', (32, 31, 30))
-    noire_cream = cap_color('warm ivory novelty', (223, 212, 190))
+    noire_black = cap_color('CR-style black ABS', (23, 23, 24), .50, .14)
+    noire_cream = cap_color('warm off-white legends', (233, 225, 209), .50, .14)
 elif keycap_kit == 'dualshot2':
     dual_gray = cap_color('console gray', (121, 124, 128))
     dual_ink = cap_color('dark legends', (24, 25, 27), .55, .07)
@@ -713,15 +713,19 @@ def place_legend(cap, surface, label, mesh, x=0, y=0):
 def noire_esc_mark(cap, surface, ink):
     vertices = []
     faces = []
-    for radius in (1.45, 2.45, 3.45):
+    for radius in (1.6, 2.6, 3.6, 4.6):
         start = len(vertices)
+        for r in (radius-.23, radius+.23):
+            vertices.append(metres((r, -3.8, 0)))
         for i in range(25):
             angle = i*math.pi/24
-            for r in (radius-.18, radius+.18):
+            for r in (radius-.23, radius+.23):
                 vertices.append(metres((r*math.cos(angle), -2+r*math.sin(angle), 0)))
-        faces.extend((i, i+1, i+3, i+2) for i in range(start, start+48, 2))
+        for r in (radius-.23, radius+.23):
+            vertices.append(metres((-r, -3.8, 0)))
+        faces.extend((i, i+1, i+3, i+2) for i in range(start, len(vertices)-2, 2))
     dot = len(vertices)
-    vertices.extend(metres((.82*math.cos(i*math.tau/24), 3.0+.82*math.sin(i*math.tau/24), 0))
+    vertices.extend(metres((1.22*math.cos(i*math.tau/24), 4.65+1.22*math.sin(i*math.tau/24), 0))
                     for i in range(24))
     faces.append(tuple(range(dot, dot+24)))
     mesh = bpy.data.meshes.new('Noire | arch and dot novelty')
@@ -744,27 +748,44 @@ def noire_modifier_mark(cap, surface, ink, label):
         ))
         faces.append(tuple(range(start, start+4)))
 
-    if label == 'Control':
-        for i in range(4):
-            stroke(-3.8+i*.58, .25+i*.62, 3.65, .25+i*.62)
-        dot_x, dot_y = -3.1, -2.05
-    elif label == 'Super':
-        for i in range(4):
-            stroke(-3.65, -.2-i*.62, 3.8-i*.58, -.2-i*.62)
-        dot_x, dot_y = 3.1, 2.1
+    if label in ('Control', 'Super'):
+        turn = 1 if label == 'Control' else -1
+        for radius in (1.15, 1.93, 2.71, 3.49):
+            start = len(vertices)
+            for i in range(17):
+                angle = math.pi - i*math.pi/32
+                for r in (radius-.23, radius+.23):
+                    vertices.append(metres((turn*(-2+r*math.cos(angle)),
+                                            turn*(-1.1+r*math.sin(angle)), 0)))
+            for r in (radius-.23, radius+.23):
+                vertices.append(metres((turn*6.2, turn*(-1.1+r), 0)))
+            faces.extend((i, i+2, i+3, i+1) for i in range(start, len(vertices)-2, 2))
+        dot_x, dot_y = -4.85*turn, -2.85*turn
     else:
         for i in range(4):
-            stroke(-3.7+i*1.11, -2.55, .35+i*1.11, 2.5)
-        dot_x, dot_y = -3.4, 2.25
+            stroke(-3.8+i*1.43, -3.3, 1.9+i*1.43, 3.3)
+        dot_x, dot_y = -5.0, 2.45
     dot = len(vertices)
     for i in range(24):
         angle = math.tau*i/24
-        vertices.append(metres((dot_x+.92*math.cos(angle), dot_y+.92*math.sin(angle), 0)))
+        vertices.append(metres((dot_x+1.39*math.cos(angle), dot_y+1.39*math.sin(angle), 0)))
     faces.append(tuple(range(dot, dot+24)))
     mesh = bpy.data.meshes.new(f'Noire | {label} novelty')
     mesh.from_pydata(vertices, [], faces)
     mesh.materials.append(ink)
     place_legend(cap, surface, f'Noire {label} novelty', mesh)
+
+
+def noire_arrow(cap, surface, ink, label):
+    angle = {'→': 0, '↑': math.pi/2, '←': math.pi, '↓': -math.pi/2}[label]
+    points = [(-2.6, -.29), (.50, -.29), (.50, -1.45), (2.6, 0),
+              (.50, 1.45), (.50, .29), (-2.6, .29)]
+    mesh = bpy.data.meshes.new(f'Noire | {label}')
+    mesh.from_pydata([metres((x*math.cos(angle)-y*math.sin(angle),
+                             1.25+x*math.sin(angle)+y*math.cos(angle), 0))
+                       for x, y in points], [], [tuple(range(len(points)))])
+    mesh.materials.append(ink)
+    place_legend(cap, surface, label, mesh)
 
 
 dual_legends = {
@@ -775,6 +796,9 @@ dual_legends = {
     ',': (';', ','), '.': (':', '.'), '-': ('_', '-'),
 }
 modifier_legends = {'Backspace': '← Backspace', 'Tab': '⇥ Tab', 'Shift': '⇧ Shift'}
+noire_modifier_legends = {'Super': 'System', 'Menu': 'Fn', 'PrtSc': 'Print', 'Scroll': 'Lock'}
+noire_third_legends = {'2': '@', '3': '£', '4': '$', '5': '€', '7': '{', '8': '[',
+                       '9': ']', '0': '}', '+': '\\', '¨': '~', '<': '|'}
 
 
 def key(label, x, y, units, row, mat):
@@ -793,6 +817,19 @@ def key(label, x, y, units, row, mat):
     if keycap_kit == 'noire' and x < 0 and row == 5 and label in ('Control', 'Super', 'Alt'):
         noire_modifier_mark(obj, surface, ink, label)
         return
+    if keycap_kit == 'noire':
+        if label in ('←', '↓', '→', '↑'):
+            noire_arrow(obj, surface, ink, label)
+        elif label in dual_legends:
+            shifted, normal = dual_legends[label]
+            legend(obj, surface, shifted, -width/2+3.8, 2.75, 4.85, ink)
+            legend(obj, surface, normal, -width/2+3.8, -2.1, 4.85, ink)
+            if label in noire_third_legends:
+                legend(obj, surface, noire_third_legends[label], -.1, -2.1, 3.5, ink)
+        else:
+            mark = noire_modifier_legends.get(label, label)
+            legend(obj, surface, mark, -width/2+3.8, 1.75, 7.15 if len(mark) == 1 else 4.05, ink)
+        return
     pos_x = -width / 2 + 4.0
     if label in dual_legends:
         marks = [(dual_legends[label][0], 2.45, 4.2), (dual_legends[label][1], -1.65, 4.2)]
@@ -810,7 +847,10 @@ def iso_enter():
     y = 7 + 3 * UNIT
     mat, ink = cap_style('ISO Enter', cap_b)
     obj, surface, _ = cap_object('ISO Enter', 'R2-R3_ISO_Enter', main_right - width / 2, y, mat)
-    legend(obj, surface, '↵ Enter', -7.0, 9.0, 3.75, ink)
+    if keycap_kit == 'noire':
+        legend(obj, surface, 'Enter', -7.0, 9.0, 4.05, ink)
+    else:
+        legend(obj, surface, '↵ Enter', -7.0, 9.0, 3.75, ink)
 
 
 bottom = [
