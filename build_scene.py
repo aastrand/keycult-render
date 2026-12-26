@@ -496,7 +496,7 @@ elif keycap_kit == 'dualshot2':
 
 def cap_style(label, foundation_mat):
     if keycap_kit == 'noire':
-        return (noire_cream, noire_black) if label == 'Esc' else (noire_black, noire_cream)
+        return noire_black, noire_cream
     if keycap_kit == 'dualshot2':
         arrows = {'←': 'yellow', '↑': 'red', '↓': 'teal', '→': 'blue'}
         marks = {'Esc': 'red', 'Backspace': 'red', 'Tab': 'yellow', 'Caps Lock': 'teal',
@@ -730,6 +730,43 @@ def noire_esc_mark(cap, surface, ink):
     place_legend(cap, surface, 'Noire arch and dot', mesh)
 
 
+def noire_modifier_mark(cap, surface, ink, label):
+    vertices = []
+    faces = []
+
+    def stroke(x0, y0, x1, y1):
+        tangent = Vector((x1-x0, y1-y0))
+        normal = tangent.orthogonal().normalized() * .23
+        start = len(vertices)
+        vertices.extend(metres((x, y, 0)) for x, y in (
+            (x0-normal.x, y0-normal.y), (x1-normal.x, y1-normal.y),
+            (x1+normal.x, y1+normal.y), (x0+normal.x, y0+normal.y),
+        ))
+        faces.append(tuple(range(start, start+4)))
+
+    if label == 'Control':
+        for i in range(4):
+            stroke(-3.8+i*.58, .25+i*.62, 3.65, .25+i*.62)
+        dot_x, dot_y = -3.1, -2.05
+    elif label == 'Super':
+        for i in range(4):
+            stroke(-3.65, -.2-i*.62, 3.8-i*.58, -.2-i*.62)
+        dot_x, dot_y = 3.1, 2.1
+    else:
+        for i in range(4):
+            stroke(-3.7+i*1.11, -2.55, .35+i*1.11, 2.5)
+        dot_x, dot_y = -3.4, 2.25
+    dot = len(vertices)
+    for i in range(24):
+        angle = math.tau*i/24
+        vertices.append(metres((dot_x+.92*math.cos(angle), dot_y+.92*math.sin(angle), 0)))
+    faces.append(tuple(range(dot, dot+24)))
+    mesh = bpy.data.meshes.new(f'Noire | {label} novelty')
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(ink)
+    place_legend(cap, surface, f'Noire {label} novelty', mesh)
+
+
 dual_legends = {
     '§': ('½', '§'), '1': ('!', '1'), '2': ('"', '2'), '3': ('#', '3'),
     '4': ('¤', '4'), '5': ('%', '5'), '6': ('&', '6'), '7': ('/', '7'),
@@ -752,6 +789,9 @@ def key(label, x, y, units, row, mat):
     obj, surface, width = cap_object(label, template, x, y, mat)
     if keycap_kit == 'noire' and label == 'Esc':
         noire_esc_mark(obj, surface, ink)
+        return
+    if keycap_kit == 'noire' and x < 0 and row == 5 and label in ('Control', 'Super', 'Alt'):
+        noire_modifier_mark(obj, surface, ink, label)
         return
     pos_x = -width / 2 + 4.0
     if label in dual_legends:
@@ -1006,6 +1046,13 @@ variant_views = {
 if keycap_kit in variant_views:
     project, perspective, overhead = variant_views[keycap_kit]
     views = [(hero, perspective, 950), (top, overhead, 915)]
+    if keycap_kit == 'noire':
+        views.extend([
+            (left, 'Keycult_No2_TKL_GMK_Noire_Snedvy_Vanster.png', 950),
+            (detail, 'Keycult_No2_TKL_GMK_Noire_Detalj.png', 900),
+            (front_face, 'Keycult_No2_TKL_GMK_Noire_Framsida.png', 535),
+            (rear, 'Keycult_No2_TKL_GMK_Noire_Baksida.png', 900),
+        ])
 else:
     project = 'Keycult_No2_TKL_Reviderad.blend'
     views = foundation_views
