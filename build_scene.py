@@ -482,7 +482,8 @@ ink_on_light = cap_color('taupe legends', (43, 36, 24), 0.61, 0.035)
 ink_on_dark = cap_color('CP-style cream legends', (239, 230, 207), 0.55, 0.07)
 if keycap_kit == 'noire':
     noire_black = cap_color('CR-style black ABS', (23, 23, 24), .50, .14)
-    noire_cream = cap_color('warm off-white legends', (233, 225, 209), .50, .14)
+    noire_cream = cap_color('muted warm legends', (211, 202, 184), .50, .14)
+    noire_accent = cap_color('warm ivory accent caps', (222, 214, 196), .50, .14)
 elif keycap_kit == 'dualshot2':
     dual_gray = cap_color('console gray', (121, 124, 128))
     dual_ink = cap_color('dark legends', (24, 25, 27), .55, .07)
@@ -496,6 +497,8 @@ elif keycap_kit == 'dualshot2':
 
 def cap_style(label, foundation_mat):
     if keycap_kit == 'noire':
+        if label in ('Esc', 'ISO Enter'):
+            return noire_accent, noire_black
         return noire_black, noire_cream
     if keycap_kit == 'dualshot2':
         arrows = {'←': 'yellow', '↑': 'red', '↓': 'teal', '→': 'blue'}
@@ -678,7 +681,7 @@ def cap_object(label, template, x, y, mat):
     return obj, tree, width
 
 
-def legend(cap, surface, label, x, y, size, ink):
+def legend(cap, surface, label, x, y, size, ink, top_limit=None):
     if not label:
         return
     text = bpy.data.curves.new('Legend | ' + label, 'FONT')
@@ -692,6 +695,8 @@ def legend(cap, surface, label, x, y, size, ink):
     mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     bpy.data.objects.remove(obj, do_unlink=True)
     bpy.data.curves.remove(text)
+    if top_limit is not None:
+        y = min(y, top_limit - max(vertex.co.y for vertex in mesh.vertices)*1000)
     place_legend(cap, surface, label, mesh, x, y)
 
 
@@ -828,7 +833,10 @@ def key(label, x, y, units, row, mat):
                 legend(obj, surface, noire_third_legends[label], -.1, -2.1, 3.5, ink)
         else:
             mark = noire_modifier_legends.get(label, label)
-            legend(obj, surface, mark, -width/2+3.8, 1.75, 7.15 if len(mark) == 1 else 4.05, ink)
+            if len(mark) == 1:
+                legend(obj, surface, mark, -width/2+3.8, 2.45, 9.0, ink, top_limit=7.25)
+            else:
+                legend(obj, surface, mark, -width/2+3.8, 1.75, 4.05, ink)
         return
     pos_x = -width / 2 + 4.0
     if label in dual_legends:
@@ -1108,6 +1116,22 @@ for cam, name, height in views:
         part.hide_render = cam in (case_profile, front_face)
     scene.render.resolution_y = height
     scene.render.filepath = str(OUT / name)
+    bpy.ops.render.render(write_still=True)
+
+if keycap_kit == 'noire':
+    # The saved project and main views use black arrows. Swap only the four
+    # arrow objects for a directly comparable overhead image.
+    for label in ('←', '↑', '↓', '→'):
+        arrow = bpy.data.objects['Key | ' + label]
+        arrow.material_slots[0].link = 'OBJECT'
+        arrow.material_slots[0].material = noire_accent
+        mark = arrow.children[0]
+        mark.material_slots[0].link = 'OBJECT'
+        mark.material_slots[0].material = noire_black
+    scene.camera = top
+    rear_light.hide_render = True
+    scene.render.resolution_y = 915
+    scene.render.filepath = str(OUT / 'Keycult_No2_TKL_GMK_Noire_Ljusa_Pilar.png')
     bpy.ops.render.render(write_still=True)
 
 if keycap_kit == 'foundation':
