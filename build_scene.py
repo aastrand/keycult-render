@@ -290,18 +290,16 @@ def union(obj, addition):
     bpy.data.objects.remove(addition, do_unlink=True)
 
 
-def engrave_key(insert, surface_z):
-    center_y = 77.0
-
+def key_engraving_tool():
     def disc(x, y, radius):
         angles = [2*math.pi*step/40 for step in range(40)]
-        return [(x+radius*math.cos(angle), center_y+y+radius*math.sin(angle)) for angle in angles]
+        return [(x+radius*math.cos(angle), y+radius*math.sin(angle)) for angle in angles]
 
     def cutter(profile):
-        return flat_prism('Key engraving tool', profile, surface_z-.55, surface_z+.16)
+        return flat_prism('Key engraving tool', profile, -.55, .16)
 
     lobes = ((-2.85, -4.35), (2.85, -4.35), (0, -8.65))
-    mark = cutter(outline(-1.07, 1.07, center_y-7.5, center_y+12.1, .48))
+    mark = cutter(outline(-1.07, 1.07, -7.5, 12.1, .48))
     for x, y in lobes:
         union(mark, cutter(disc(x, y, 3.8)))
     for x0, x1, y0, y1 in [
@@ -310,10 +308,16 @@ def engrave_key(insert, surface_z):
         (-4.65, -2.75, 5.4, 12.35),
         (2.75, 4.65, 5.4, 12.35),
     ]:
-        union(mark, cutter(outline(x0, x1, center_y+y0, center_y+y1, .48)))
+        union(mark, cutter(outline(x0, x1, y0, y1, .48)))
     for x, y in lobes:
-        subtract(mark, flat_prism('Key engraving hole tool', disc(x, y, 1.65),
-                                  surface_z-.65, surface_z+.26))
+        subtract(mark, flat_prism('Key engraving hole tool', disc(x, y, 1.65), -.65, .26))
+    return mark
+
+
+def engrave_key(insert, surface_z):
+    center_y = 77.0
+    mark = key_engraving_tool()
+    mark.location = metres((0, center_y, surface_z))
     subtract(insert, mark)
     insert.data.materials.append(material('Baseplate | shallow key engraving', (.53, .54, .56), .23, 1.0))
     for face in insert.data.polygons:
@@ -927,6 +931,17 @@ rest_y0 = -GAP - REST_DEPTH
 rest_y1 = -GAP
 seam = rest_y0 + BAR_DEPTH
 body = wrist_shell(black_bar, wood, rest_y0, rest_y1, seam)
+mark = key_engraving_tool()
+mark_x = REST_WIDTH/2-12.0
+mark_y = rest_y0+12.3
+rest_slope = math.tan(math.radians(REST_ANGLE))
+for vertex in mark.data.vertices:
+    x, y, z = (axis*1000 for axis in vertex.co)
+    y = mark_y-.35*y
+    surface_z = REST_REAR-(rest_y1-2.65-y)*rest_slope
+    vertex.co = metres((mark_x-.35*x, y, surface_z+.4*z))
+mark.data.update()
+subtract(body, mark)
 rest_parts = [body]
 for x0, y0 in [(-161, rest_y0 + 8), (140, rest_y0 + 8), (-161, rest_y1 - 15), (140, rest_y1 - 15)]:
     pad = level_box('Wrist rest | anti-slip pad (assumed)', x0, x0 + 21, y0, y0 + 7, -REST_FEET, .06, rubber)
@@ -996,7 +1011,7 @@ profile_light.hide_viewport = True
 rear_light = softbox('Rear detail only | broad fill', (35, 430, 160), (10, 130, 19), 11, .33, .19)
 rear_light.hide_render = True
 rear_light.hide_viewport = True
-front_light = softbox('Wrist chamfer only | grazing strip', (-160, -295, 148), (-75, -68, 13), 5, .34, .065)
+front_light = softbox('Wrist chamfer only | grazing strip', (165, -210, 135), (145, -58, 13), 4, .26, .065)
 front_light.hide_render = True
 front_light.hide_viewport = True
 under_fill = softbox('Underside only | narrow edge fill', (235, 119, 310), (33, 68, 18), 4, .31, .12)
@@ -1028,7 +1043,7 @@ hero = camera('03 | Right three-quarter', (352, -450, 365), (0, 29, 8), 431, len
 left = camera('04 | Left three-quarter, lower', (-400, -475, 215), (0, 25, 16), 430, lens=52)
 detail = camera('05 | Foundation and walnut detail', (-135, -215, 200), (-66, 29, 6), 242)
 rear = camera('06 | Rear stainless baseplate and USB-C', (308, 490, 166), (1, 86, 21), 440, lens=43)
-front_edge = camera('07 | Wrist chamfer and stepped joint', (-240, -255, 104), (-91, -28, 11), 200, lens=66)
+front_edge = camera('07 | Wrist engraving, chamfer and stepped joint', (245, -250, 140), (123, -37, 12), 200, lens=72)
 case_profile = camera('08 | Low front and side chassis profile', (300, -470, 105), (0, 55, 18), 440, lens=46)
 corner = camera('09 | Low rear corner reference', (295, 251, 78), (69, 108, 20), 440, lens=38)
 underside = camera('10 | Stainless underside and rear bend', (150, -88, 510), (0, 70, 26), 550)
