@@ -34,7 +34,12 @@ MAT_CORK = .8
 
 parser = argparse.ArgumentParser(description='Build and render the Keycult TKL study.')
 parser.add_argument('--keycaps', choices=('foundation', 'noire', 'dualshot2'), default='foundation')
-keycap_kit = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []).keycaps
+parser.add_argument('--deskmat', choices=('wool', 'diffraction', 'disintegration'), default='wool')
+options = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+keycap_kit = options.keycaps
+deskmat_style = options.deskmat
+if deskmat_style != 'wool' and keycap_kit != 'noire':
+    parser.error('Diffraction and Disintegration require --keycaps noire')
 
 # The side taper deepens toward the rear. The lower rear wall has its own
 # continuous slope across both the aluminum and the stainless steel.
@@ -164,6 +169,76 @@ def shell(name, rings, materials, seam_positions=None):
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
     return obj
+
+
+def stitched_deskmat(style, center_y):
+    width, depth, thickness = 900, 400, 4
+    radius = 14
+    tag = style.title()
+    rubber_mat = material('Deskmat | black rubber backing', (.008, .008, .009), .89)
+    border = material('Deskmat | black cloth binding', (.010, .010, .012), .91)
+    cloth = material(f'Deskmat | {tag} printed textile', (.012, .012, .014), .91)
+    nodes = cloth.node_tree.nodes
+    image = nodes.new('ShaderNodeTexImage')
+    image.image = bpy.data.images.load(str(ROOT / 'assets' / f'noire-{style}-print.png'))
+    image.image.colorspace_settings.name = 'Non-Color'
+    colors = nodes.new('ShaderNodeMixRGB')
+    colors.inputs[1].default_value = (.008, .008, .010, 1)
+    colors.inputs[2].default_value = (.66, .64, .58, 1)
+    cloth.node_tree.links.new(image.outputs['Color'], colors.inputs[0])
+    shader = nodes.get('Principled BSDF')
+    cloth.node_tree.links.new(colors.outputs[0], shader.inputs['Base Color'])
+    shader.inputs['Sheen Weight'].default_value = .10
+    shader.inputs['Specular IOR Level'].default_value = .23
+    coordinates = nodes.new('ShaderNodeTexCoord')
+    grain = nodes.new('ShaderNodeTexNoise')
+    grain.inputs['Scale'].default_value = 2400
+    grain.inputs['Detail'].default_value = 1
+    bump = nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = .18
+    bump.inputs['Distance'].default_value = .00008
+    cloth.node_tree.links.new(coordinates.outputs['Object'], grain.inputs['Vector'])
+    cloth.node_tree.links.new(grain.outputs['Fac'], bump.inputs['Height'])
+    cloth.node_tree.links.new(bump.outputs['Normal'], shader.inputs['Normal'])
+
+    def perimeter(inset):
+        return outline(-width/2+inset, width/2-inset, center_y-depth/2+inset,
+                       center_y+depth/2-inset, radius-inset, steps=16)
+
+    rings = [[(x, y, z) for x, y in perimeter(inset)]
+             for inset, z in ((.35, -thickness), (0, -3.55), (0, -1.05), (.90, 0))]
+    mat = shell(f'GMK Noire | {tag} | 900 × 400 × 4 mm', rings, [border, rubber_mat, cloth])
+    cap_size = len(rings[0])
+    for face in mat.data.polygons[:cap_size+1]:
+        face.material_index = 1
+    mat.data.polygons[-1].material_index = 2
+    uv = mat.data.uv_layers.new(name='Print')
+    for loop in mat.data.loops:
+        x, y, _ = mat.data.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv = (x*1000/width + .5, (y*1000-center_y)/depth + .5)
+
+    thread = material('Deskmat | black edge stitching', (.021, .020, .022), .87)
+    stitches = bpy.data.curves.new('Overlock stitching along rounded perimeter', 'CURVE')
+    stitches.dimensions = '3D'
+    stitches.bevel_depth = .00012
+    stitches.bevel_resolution = 2
+    stitches.materials.append(thread)
+    path = np.array(perimeter(0))
+    path = np.vstack((path, path[0]))
+    length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    count = round(length[-1]/1.25)
+    for t in np.linspace(0, length[-1], count, endpoint=False):
+        distances = (t + np.array([-.31, 0, .28, .38, .44, .51])) % length[-1]
+        x, y = (np.interp(distances, length, axis) for axis in path.T)
+        dx, dy = x[-1]-x[0], y[-1]-y[0]
+        nx, ny = -dy/math.hypot(dx, dy), dx/math.hypot(dx, dy)
+        spline = stitches.splines.new('POLY')
+        spline.points.add(3)
+        for i, inset, z, point in zip((1, 2, 3, 4), (1.72, .87, .30, -.03),
+                                      (.035, .045, -.52, -1.12), spline.points, strict=True):
+            point.co = (*metres((x[i]+nx*inset, y[i]+ny*inset, z)), 1)
+    bpy.context.collection.objects.link(bpy.data.objects.new(stitches.name, stitches))
+    return mat, (width, depth, thickness)
 
 
 def keyboard_case(mat):
@@ -970,6 +1045,11 @@ for face in deskmat.data.polygons[:ring_size+1]:
     face.material_index = 1
 bevel(deskmat, .13)
 scene['Deskmat reference'] = 'Dense anthracite Merino fiber and thin cork backing modeled from the supplied close-up. Medium Plus footprint, 38 × 15.75 in, retained as the layout assumption.'
+mat_dimensions = (MAT_WIDTH, MAT_DEPTH, MAT_THICKNESS)
+if deskmat_style != 'wool':
+    bpy.data.objects.remove(deskmat, do_unlink=True)
+    deskmat, mat_dimensions = stitched_deskmat(deskmat_style, mat_center_y)
+    scene['Deskmat reference'] = 'apiarykeyboards Noire deskmat, cloth print over rubber with stitched edges. Oblotzky product artwork and NovelKeys product photography.'
 scene['Edge geometry'] = 'The rounded front shoulder is about 12 mm above the underside. The deck edge is slightly behind that shoulder, and the side taper rises toward the rear. Estimated visually from the supplied photos.'
 scene['Raw profile reference'] = 'https://keycult.com/products/no-2-tkl-raw-edition'
 scene['Rear reference'] = 'https://keycult.com/pages/no-2-build-log and Keycult No. 2/TKL Rev. 2 Matte Black & Blue Waves product photos.'
@@ -1065,7 +1145,7 @@ scene.view_settings.exposure = -2.85
 
 bpy.context.view_layer.update()
 for obj, expected in [(case, (355, 143, 40.56)), (body, (356, 68.5, 20)),
-                      (deskmat, (MAT_WIDTH, MAT_DEPTH, MAT_THICKNESS))]:
+                      (deskmat, mat_dimensions)]:
     axes = list(zip(*(vertex.co for vertex in obj.data.vertices)))
     nominal = [(max(axis) - min(axis)) * 1000 for axis in axes]
     finished = [number * 1000 for number in obj.dimensions]
@@ -1096,7 +1176,15 @@ foundation_views = [
 ]
 
 noire_prefix = 'Keycult_No2_TKL_GMK_Noire_'
-if keycap_kit == 'noire':
+if deskmat_style != 'wool':
+    name = noire_prefix + deskmat_style.title()
+    mat_angle = camera('Deskmat comparison | right three-quarter', (495, -710, 615),
+                       (0, mat_center_y, 0), 990, lens=34)
+    mat_angle.data.shift_y = -.065
+    mat_top = camera('Deskmat comparison | overhead', (0, mat_center_y, 950),
+                     (0, mat_center_y, 0), 980, (0, 0, 0))
+    views = [(mat_angle, f'{name}_Snedvy.png', 830), (mat_top, f'{name}_Ovanifran.png', 700)]
+elif keycap_kit == 'noire':
     project = 'Keycult_No2_TKL_GMK_Noire.blend'
     views = [(cam, name.replace('Keycult_No2_TKL_', noire_prefix, 1), height)
              for cam, name, height in foundation_views]
@@ -1109,7 +1197,8 @@ elif keycap_kit == 'dualshot2':
 else:
     project = 'Keycult_No2_TKL_Reviderad.blend'
     views = foundation_views
-bpy.ops.wm.save_as_mainfile(filepath=str(OUT / project))
+if deskmat_style == 'wool':
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT / project))
 
 for cam, name, height in views:
     scene.camera = cam
@@ -1123,7 +1212,7 @@ for cam, name, height in views:
     scene.render.filepath = str(OUT / name)
     bpy.ops.render.render(write_still=True)
 
-if keycap_kit in ('foundation', 'noire'):
+if deskmat_style == 'wool' and keycap_kit in ('foundation', 'noire'):
     # Flip the assembled keyboard onto its keycaps to match the underside photos.
     keyboard_contact.rotation_euler.x = math.pi - math.atan2(CASE_REAR-CASE_FRONT, KEYBOARD_DEPTH)
     keyboard_contact.location = metres((0, KEYBOARD_DEPTH, 0))
