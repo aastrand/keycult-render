@@ -16,7 +16,7 @@ KEYBOARD_DEPTH = 143.0
 CASE_FRONT = 19.8
 CASE_REAR = 40.56
 FEET = 1.75
-KEYBOARD_SINK = 1.15
+KEYBOARD_SINK = 1.50
 REST_FEET = 0.9
 REST_SINK = 0.40
 TYPING_ANGLE = 8.5
@@ -36,19 +36,20 @@ parser = argparse.ArgumentParser(description='Build and render the Keycult TKL s
 parser.add_argument('--keycaps', choices=('foundation', 'noire', 'dualshot2'), default='foundation')
 keycap_kit = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []).keycaps
 
-# Lower front and rear profiles also define how the stainless insert wraps under
-# the rear wall. The side profile starts at a fixed distance below the deck, so
-# the upper wall follows the deck slope and the side taper deepens toward the rear.
+# The side taper deepens toward the rear. The lower rear wall has its own
+# continuous slope across both the aluminum and the stainless steel.
 LOWER_CASE_PROFILE = [
-    (0.0, 4.10, 3.80, 1.48, 1.12),
-    (0.23, 3.79, 3.54, 1.21, 1.26),
-    (0.78, 3.19, 3.04, .86, 1.45),
-    (1.72, 2.30, 2.27, .54, 1.73),
-    (3.05, 1.26, 1.31, .26, 2.02),
-    (4.38, .48, .55, .08, 2.31),
-    (5.39, .09, .12, .02, 2.49),
-    (5.95, 0, 0, 0, 2.56),
+    (0.0, 4.10, 1.12),
+    (0.23, 3.79, 1.26),
+    (0.78, 3.19, 1.45),
+    (1.72, 2.30, 1.73),
+    (3.05, 1.26, 2.02),
+    (4.38, .48, 2.31),
+    (5.39, .09, 2.49),
+    (5.95, 0, 2.56),
 ]
+REAR_JOIN_HEIGHT = 15.2
+REAR_BASE_SETBACK = 6.4
 SIDE_BEVEL_INSETS = [4.85, 4.60, 3.96, 2.77, 1.39, .44, .07, 0]
 SIDE_UPPER_WALL = 15.0
 FRONT_LOWER_INSETS = [1.50, 1.20, .84, .48, .23, .08, .02, 0]
@@ -168,11 +169,11 @@ def shell(name, rings, materials, seam_positions=None):
 def keyboard_case(mat):
     half = KEYBOARD_WIDTH/2
     rings = []
-    for (height, side, _, rear, radius), side_inset, front_inset in zip(
+    for (height, side, radius), side_inset, front_inset in zip(
             LOWER_CASE_PROFILE, SIDE_BEVEL_INSETS, FRONT_LOWER_INSETS, strict=True):
         rise_fraction = height / LOWER_CASE_PROFILE[-1][0]
         ring = []
-        for x, y in outline(-half+side, half-side, front_inset, KEYBOARD_DEPTH-rear, radius):
+        for x, y in outline(-half+side, half-side, front_inset, KEYBOARD_DEPTH, radius):
             # Ease the side taper into the shorter front and rear profiles.
             side_weight = (abs(x) - (half-side-radius)) / radius
             side_weight = min(1.0, max(0.0, side_weight))
@@ -197,27 +198,34 @@ def keyboard_case(mat):
             deck_height = FEET + CASE_FRONT + (CASE_REAR-CASE_FRONT)*normalized_depth
             ring.append((x, y, deck_height-drop))
         rings.append(ring)
+
+    # Split the long wall at the shoulder before shaping its rearward taper.
+    deck_index = len(LOWER_CASE_PROFILE)
+    lower_height = LOWER_CASE_PROFILE[-1][0]
+    fraction = (REAR_JOIN_HEIGHT-lower_height) / (CASE_REAR-.53-lower_height)
+    shoulder = [
+        tuple(a + (b-a)*fraction for a, b in zip(low, high))
+        for low, high in zip(rings[deck_index-1], rings[deck_index])
+    ]
+    rings.insert(deck_index, shoulder)
+    for ring in rings:
+        for i, (x, y, z) in enumerate(ring):
+            rear_blend = max(0, 1-(KEYBOARD_DEPTH-y)/12)
+            setback = REAR_BASE_SETBACK * max(0, 1-(z-FEET)/REAR_JOIN_HEIGHT)
+            ring[i] = (x, y-rear_blend*setback, z)
     return shell('No. 2 TKL | lower perimeter bevel and eased deck edge', rings, [mat])
 
 
-def rear_reveal(name, half_width, lower, seam, radius, front_y, back_y, mat=None):
+def rear_reveal(name, half_width, lower, seam, radius, front_y, back_y):
     shoulder = half_width-radius
     center_z = seam-radius
     corner = [(shoulder+radius*math.cos(math.radians(angle)),
                center_z+radius*math.sin(math.radians(angle)))
               for angle in range(0, 91, 9)]
-    # Follow the same lower profile as the case, with a continuous rim around
-    # the insert even where the side turns in toward the underside.
-    right = [(half_width-side*.66, FEET+height, rear)
-             for height, side, _, rear, _ in LOWER_CASE_PROFILE]
-    right[0] = (right[0][0], lower, right[0][2])
-    profile = right + [(x, z, 0) for x, z in corner]
-    profile += [(-x, z, rear) for x, z, rear in reversed(profile)]
-    last = len(profile)-1
-    caps = [(i, i+1, last-i-1, last-i) for i in range(len(right)-1)]
-    caps.append(tuple(range(len(right)-1, len(profile)-len(right)+1)))
-    return solid(name, [(x, back_y-rear, z) for x, z, rear in profile],
-                 [(x, front_y, z) for x, z, _ in profile], mat, cap_faces=caps)
+    right = [(half_width, lower), *corner]
+    profile = right + [(-x, z) for x, z in reversed(right)]
+    return solid(name, [(x, back_y, z) for x, z in profile],
+                 [(x, front_y, z) for x, z in profile])
 
 
 def wrist_shell(mat_bar, mat_wood, y0, y1, seam):
@@ -521,6 +529,12 @@ cork_shader.inputs['Specular IOR Level'].default_value = .06
 table = material('Backdrop | neutral graphite', (0.046, 0.049, 0.055), 0.86)
 
 case = keyboard_case(case_mat)
+insert_mat = material('Baseplate | mirror-polished stainless steel', (.64, .65, .67), .105, 1.0)
+insert = case.copy()
+insert.data = case.data.copy()
+insert.name = 'No. 2 TKL | stainless steel baseplate'
+insert.data.materials[0] = insert_mat
+bpy.context.collection.objects.link(insert)
 case['Front height without feet (mm)'] = CASE_FRONT
 case['Rear height without feet (mm)'] = CASE_REAR
 case['Additional feet (mm)'] = FEET
@@ -550,53 +564,38 @@ assert all(a[1] < b[0] for a, b in zip(function_openings, function_openings[1:])
 assert function_openings[-1][1] < nav_left
 for x0, x1, y0, y1 in openings:
     subtract(case, level_box('Temporary cutter', x0, x1, y0, y1, 10, 52))
-rear_join_z = FEET + 15.2
+rear_join_z = FEET + REAR_JOIN_HEIGHT
 rear_x = 88.0
-rear_setback = .15
-rear_half_width = 172.0
-rear_top_radius = 5.3
-pocket = rear_reveal('Rear baseplate pocket tool', rear_half_width, FEET-2.0,
-                     rear_join_z, rear_top_radius, 138.7, 146)
-subtract(case, pocket)
-insert_mat = material('Baseplate | mirror-polished stainless steel', (.64, .65, .67), .105, 1.0)
-insert = rear_reveal('No. 2 TKL | stainless steel baseplate', rear_half_width-.17,
-                     FEET+.015, rear_join_z-.14, rear_top_radius-.13,
-                     138.9, KEYBOARD_DEPTH-rear_setback, insert_mat)
-
-# The flat field fits inside a narrow chassis rim. The rear flange starts
-# turning about 20 mm in from the back so it reads across the underside.
 plate_half_width = 171.72
 plate_front = 3.25
-plate_surface_z = FEET+.07
-floor_shape = outline(-plate_half_width-.23, plate_half_width+.23, plate_front-.23, 142.75, 1.55)
+floor_shape = outline(-plate_half_width, plate_half_width, plate_front, 139.0, 1.32)
 floor_pocket = flat_prism('Baseplate underside pocket tool', floor_shape, FEET-3.0, FEET+7.0)
-plate_shape = outline(-plate_half_width, plate_half_width, plate_front, 142.50, 1.32)
-plate_floor = flat_prism('Stainless underside', plate_shape, plate_surface_z, FEET+6.8, insert_mat)
-union(insert, plate_floor)
-return_profile = [(120.0, -2.0), (144.0, -2.0), (144.0, 5.87),
-                  (142.0, 5.31), (126.0, .83), (125.0, .56),
-                  (124.0, .33), (123.0, .17), (122.0, .08), (120.0, .04)]
-return_tool = solid('Smooth stainless return tool',
-                    [(-174, y, FEET+z) for y, z in return_profile],
-                    [(174, y, FEET+z) for y, z in return_profile])
-subtract(insert, return_tool)
-engrave_key(insert, plate_surface_z)
 
 for x0 in (-168.9, 148.1):
     x1 = x0+20.8
     for y0 in (2.65, 117.15):
         y1 = y0+4.0
         seat = outline(x0-.23, x1+.23, y0-.23, y1+.23, .95)
-        # Front slots open onto the plate edge. Rear slots sit just before
-        # the bend, leaving the reflective return uninterrupted.
+        # Keep aluminum behind the feet. The front slots open onto the rim.
         slot_front = plate_front-1.0 if y0 < plate_front else y0-.23
         plate_slot = outline(x0-.23, x1+.23, slot_front, y1+.23, .95)
-        subtract(insert, flat_prism('Stainless foot clearance tool', plate_slot, -1, FEET+7.1))
-        subtract(floor_pocket, flat_prism('Keep aluminum beneath foot', seat, FEET+.82, FEET+7.2))
+        subtract(floor_pocket, flat_prism('Stainless foot clearance tool', plate_slot, -1, FEET+7.1))
         subtract(case, flat_prism('Silicone foot seat tool', seat, -1, FEET+.825))
         foot = flat_prism('Silicone foot', outline(x0, x1, y0, y1, .72), 0, FEET+.80, rubber)
         bevel(foot, .24)
+
+# Divide a single outer envelope so the metal and the case meet on the same
+# sloping rear face and the same underside plane.
+rear_mask = rear_reveal('Rear stainless boundary', 172.0, FEET-2.0,
+                        rear_join_z, 5.3, 134.2, 146.0)
+union(floor_pocket, rear_mask)
+partition = insert.modifiers.new('Stainless portion of the case envelope', 'BOOLEAN')
+partition.operation = 'INTERSECT'
+partition.object = floor_pocket
+bpy.context.view_layer.objects.active = insert
+bpy.ops.object.modifier_apply(modifier=partition.name)
 subtract(case, floor_pocket)
+engrave_key(insert, FEET)
 
 for component in (case, insert):
     bore = xz_prism('USB-C counterbore tool', rear_x-6.25, rear_x+6.25,
@@ -959,8 +958,8 @@ scene['Deskmat reference'] = 'Dense anthracite Merino fiber and thin cork backin
 scene['Edge geometry'] = 'The rounded front shoulder is about 12 mm above the underside. The deck edge is slightly behind that shoulder, and the side taper rises toward the rear. Estimated visually from the supplied photos.'
 scene['Raw profile reference'] = 'https://keycult.com/products/no-2-tkl-raw-edition'
 scene['Rear reference'] = 'https://keycult.com/pages/no-2-build-log and Keycult No. 2/TKL Rev. 2 Matte Black & Blue Waves product photos.'
-scene['Rear revisions'] = 'The baseplate follows the lower rear contour, with radiused upper ends and a chassis rim around the corners. The USB-C counterbore crosses the join. Dimensions are inferred visually.'
-scene['Underside'] = 'Polished stainless insert with a broad rear return, open front foot notches, inset rear feet ahead of the bend and an engraved key. Contours inferred from the supplied whole-board and removed-plate photos.'
+scene['Rear revisions'] = 'The aluminum and stainless steel use a shared sloped rear envelope. The USB-C counterbore crosses the join. Dimensions are inferred visually.'
+scene['Underside'] = 'The flat stainless underside meets the aluminum rim on the same plane and turns into the sloped rear wall. Open front foot notches, inset rear feet and an engraved key.'
 scene['Stainless steel finish reference'] = 'https://geon.works/products/keycult-no-2-tkl-bottom'
 scene['Lighting'] = 'Directional broad key, low fill and edge light; dark charcoal wool.'
 level_box('Studio backdrop', -1500, 1500, -1500, 1500, -30, -MAT_THICKNESS-.1, table)
@@ -1032,7 +1031,7 @@ rear = camera('06 | Rear stainless baseplate and USB-C', (308, 490, 166), (1, 86
 front_edge = camera('07 | Wrist chamfer and stepped joint', (-240, -255, 104), (-91, -28, 11), 200, lens=66)
 case_profile = camera('08 | Low front and side chassis profile', (300, -470, 105), (0, 55, 18), 440, lens=46)
 corner = camera('09 | Low rear corner reference', (295, 251, 78), (69, 108, 20), 440, lens=38)
-underside = camera('10 | Stainless underside and rear bend', (-172, 315, 470), (0, 70, 28), 475)
+underside = camera('10 | Stainless underside and rear bend', (150, -88, 510), (0, 70, 26), 550)
 full_mat = camera('11 | Full desk mat and keyboard', (0, mat_center_y, 950),
                   (0, mat_center_y, 0), 1045, (0, 0, 0))
 front_face = camera('12 | Direct front profile', (0, -530, 145), (0, 38, 19), 410)
