@@ -819,6 +819,9 @@ def key(label, x, y, units, row, mat):
     if keycap_kit == 'noire' and x < 0 and row == 5 and label in ('Control', 'Super', 'Alt'):
         noire_modifier_mark(obj, surface, ink, label)
         return
+    if len(label) == 1 and label.isalpha():
+        legend(obj, surface, label, -width/2+3.8, 2.45, 9.0, ink, top_limit=7.25)
+        return
     if keycap_kit == 'noire':
         if label in ('←', '↓', '→', '↑'):
             noire_arrow(obj, surface, ink, label)
@@ -830,10 +833,7 @@ def key(label, x, y, units, row, mat):
                 legend(obj, surface, noire_third_legends[label], -.1, -2.1, 3.5, ink)
         else:
             mark = noire_modifier_legends.get(label, label)
-            if len(mark) == 1:
-                legend(obj, surface, mark, -width/2+3.8, 2.45, 9.0, ink, top_limit=7.25)
-            else:
-                legend(obj, surface, mark, -width/2+3.8, 1.75, 4.05, ink)
+            legend(obj, surface, mark, -width/2+3.8, 1.75, 4.05, ink)
         return
     pos_x = -width / 2 + 4.0
     if label in dual_legends:
@@ -842,7 +842,7 @@ def key(label, x, y, units, row, mat):
         pos_x = -2.0
         marks = [(label, -1.35, 5.7)]
     else:
-        marks = [(modifier_legends.get(label, label), 1.65, 5.75 if len(label) == 1 else 3.75)]
+        marks = [(modifier_legends.get(label, label), 1.65, 3.75)]
     for mark, y_in_cap, size in marks:
         legend(obj, surface, mark, pos_x, y_in_cap, size, ink)
 
