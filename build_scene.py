@@ -2,6 +2,7 @@ import math
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
@@ -27,6 +28,7 @@ UNIT = 19.05
 MAT_WIDTH = 965.2
 MAT_DEPTH = 400.05
 MAT_THICKNESS = 3.5
+MAT_CORK = .8
 
 # Lower front and rear profiles also define how the stainless insert wraps under
 # the rear wall. The side profile starts at a fixed distance below the deck, so
@@ -349,36 +351,78 @@ def grain(mat):
     links.new(bump.outputs[0], shader.inputs['Normal'])
 
 
+def felt_fiber_tile():
+    """Pack a seamless mask of tangled, randomly oriented short wool fibers."""
+    size = 1024
+    fibers = 48000
+    rng = np.random.default_rng(12873)
+    centers = rng.uniform(0, size, (2, fibers))
+    angle = rng.uniform(0, 2*math.pi, fibers)
+    tangent = np.array([np.cos(angle), np.sin(angle)])
+    normal = np.array([-tangent[1], tangent[0]])
+    length = rng.uniform(5, 33, fibers)
+    curl = rng.uniform(-5, 5, fibers)
+    tone = rng.choice([.08, .27, .47, .63, .82], fibers, p=[.10, .35, .37, .15, .03])
+    strokes = np.zeros((size, size), dtype=np.float32)
+    coverage = np.zeros_like(strokes)
+    for step in np.linspace(-.5, .5, 36):
+        x, y = centers + tangent*(length*step) + normal*(curl*np.cos(step*math.pi))
+        ix, iy = np.floor(x).astype(int), np.floor(y).astype(int)
+        dx, dy = x-ix, y-iy
+        opacity = .35 + .65*math.cos(step*math.pi)
+        for ox, wx in ((0, 1-dx), (1, dx)):
+            for oy, wy in ((0, 1-dy), (1, dy)):
+                pixels = ((iy+oy) % size, (ix+ox) % size)
+                weight = opacity*wx*wy
+                np.add.at(strokes, pixels, tone*weight)
+                np.add.at(coverage, pixels, weight)
+    mask = (strokes+.52)/(coverage+1.4)
+    rgba = np.ones((size, size, 4), dtype=np.float32)
+    rgba[:, :, :3] = mask[:, :, None]
+    tile = bpy.data.images.new('Merino felt | tangled fibers, 52 mm repeat', size, size, alpha=False)
+    tile.colorspace_settings.name = 'Non-Color'
+    tile.pixels.foreach_set(rgba.ravel())
+    tile.pack()
+    return tile
+
+
 def wool_texture(mat):
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     shader = nodes.get('Principled BSDF')
-    shader.inputs['Sheen Weight'].default_value = .24
-    shader.inputs['Sheen Tint'].default_value = (.24, .24, .23, 1)
-    shader.inputs['Sheen Roughness'].default_value = .85
-    shader.inputs['Specular IOR Level'].default_value = .085
+    shader.inputs['Sheen Weight'].default_value = .10
+    shader.inputs['Sheen Tint'].default_value = (.15, .15, .145, 1)
+    shader.inputs['Sheen Roughness'].default_value = .94
+    shader.inputs['Specular IOR Level'].default_value = .045
     coords = nodes.new('ShaderNodeTexCoord')
-    fine = nodes.new('ShaderNodeTexNoise')
-    fine.inputs['Scale'].default_value = 4200
-    fine.inputs['Detail'].default_value = 2.0
-    links.new(coords.outputs['Object'], fine.inputs['Vector'])
+    scale = nodes.new('ShaderNodeVectorMath')
+    scale.operation = 'SCALE'
+    scale.inputs['Scale'].default_value = 1/.052
+    links.new(coords.outputs['Object'], scale.inputs[0])
+    fibers = nodes.new('ShaderNodeTexImage')
+    fibers.image = felt_fiber_tile()
+    links.new(scale.outputs['Vector'], fibers.inputs['Vector'])
     flecks = nodes.new('ShaderNodeTexNoise')
-    flecks.inputs['Scale'].default_value = 1450
-    flecks.inputs['Detail'].default_value = 2.2
+    flecks.inputs['Scale'].default_value = 410
+    flecks.inputs['Detail'].default_value = 3.1
     links.new(coords.outputs['Object'], flecks.inputs['Vector'])
+    mottling = nodes.new('ShaderNodeMixRGB')
+    mottling.inputs[0].default_value = .36
+    links.new(fibers.outputs['Color'], mottling.inputs[1])
+    links.new(flecks.outputs['Fac'], mottling.inputs[2])
     ramp_node = nodes.new('ShaderNodeValToRGB')
     ramp = ramp_node.color_ramp
-    ramp.elements[0].position = .27
-    ramp.elements[0].color = (.013, .013, .0127, 1)
-    ramp.elements[1].position = .79
-    ramp.elements[1].color = (.123, .122, .119, 1)
-    ramp.elements.new(.47).color = (.033, .033, .032, 1)
-    ramp.elements.new(.62).color = (.062, .062, .060, 1)
-    links.new(flecks.outputs['Fac'], ramp_node.inputs[0])
+    ramp.elements[0].position = .25
+    ramp.elements[0].color = (.0046, .0046, .0045, 1)
+    ramp.elements[1].position = .66
+    ramp.elements[1].color = (.045, .045, .044, 1)
+    ramp.elements.new(.42).color = (.013, .013, .0126, 1)
+    ramp.elements.new(.54).color = (.024, .024, .0233, 1)
+    links.new(mottling.outputs[0], ramp_node.inputs[0])
     links.new(ramp_node.outputs[0], shader.inputs['Base Color'])
     bump = nodes.new('ShaderNodeBump')
-    bump.inputs['Strength'].default_value = .23
-    bump.inputs['Distance'].default_value = .00012
-    links.new(fine.outputs['Fac'], bump.inputs['Height'])
+    bump.inputs['Strength'].default_value = .31
+    bump.inputs['Distance'].default_value = .000036
+    links.new(fibers.outputs['Color'], bump.inputs['Height'])
     links.new(bump.outputs[0], shader.inputs['Normal'])
 
 
@@ -429,8 +473,11 @@ bpy.data.texts.new('Adwaita font license').write((ROOT / 'assets' / 'Adwaita-LIC
 wood = material('Walnut | provisional grain', (0.15, 0.062, 0.026), 0.44)
 grain(wood)
 black_bar = material('Bar | satin black anodized aluminum', (0.012, 0.015, 0.018), 0.46, 0.72)
-wool = material('Deskmat | anthracite melange merino felt', (.037, .037, .036), .94)
+wool = material('Deskmat | dense anthracite merino felt', (.015, .015, .0145), .98)
 wool_texture(wool)
+cork = material('Deskmat | thin natural cork backing', (.22, .128, .06), .93)
+cork_shader = cork.node_tree.nodes.get('Principled BSDF')
+cork_shader.inputs['Specular IOR Level'].default_value = .06
 table = material('Backdrop | neutral graphite', (0.046, 0.049, 0.055), 0.86)
 
 case = keyboard_case(case_mat)
@@ -730,10 +777,15 @@ body['Tilt (degrees)'] = REST_ANGLE
 mat_center_y = (KEYBOARD_DEPTH+rest_y0)/2
 mat_shape = outline(-MAT_WIDTH/2, MAT_WIDTH/2, mat_center_y-MAT_DEPTH/2,
                     mat_center_y+MAT_DEPTH/2, 9)
-deskmat = flat_prism('Anthracite melange Merino felt | Medium Plus', mat_shape,
-                     -MAT_THICKNESS, 0, wool)
-bevel(deskmat, .42)
-scene['Deskmat reference'] = 'Melange finish from the supplied anthracite photo. Medium Plus dimensions from Grovemade: 38 × 15.75 in, 3.5 mm thick.'
+felt_depth = MAT_THICKNESS-MAT_CORK
+deskmat = shell('Anthracite merino felt with cork backing | Medium Plus',
+                [[(x, y, z) for x, y in mat_shape] for z in (-MAT_THICKNESS, -felt_depth, 0)],
+                [wool, cork])
+ring_size = len(mat_shape)
+for face in deskmat.data.polygons[:ring_size+1]:
+    face.material_index = 1
+bevel(deskmat, .13)
+scene['Deskmat reference'] = 'Dense anthracite Merino fiber and thin cork backing modeled from the supplied close-up. Medium Plus footprint, 38 × 15.75 in, retained as the layout assumption.'
 scene['Edge geometry'] = 'The side taper starts about 15 mm below the sloped deck and rolls in more strongly near the underside. The rear baseplate reveal has its own lower seam. Estimated visually from the supplied Raw photos.'
 scene['Raw profile reference'] = 'https://keycult.com/products/no-2-tkl-raw-edition'
 scene['Rear reference'] = 'https://keycult.com/pages/no-2-build-log and Keycult No. 2/TKL Rev. 2 Matte Black & Blue Waves product photos.'
