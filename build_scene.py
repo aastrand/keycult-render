@@ -457,7 +457,7 @@ scene['Keyboard opening and layout'] = 'ISO WK, shown with Swedish legends.'
 scene['Materials'] = 'Appearance matched visually to vendor images. Custom procedural walnut and licensed Cherry-profile CAD. Physical samples not measured.'
 scene['Foundation reference'] = 'https://www.swagkey.kr/1733221419/?idx=1575'
 
-case_mat = material('Case | satin black anodized aluminum', (0.022, 0.025, 0.029), 0.48, 0.72)
+case_mat = material('Case | satin black anodized aluminum', (.012, .012, .012), .52, .60)
 plate = material('Interior | dark placeholder', (0.025, 0.028, 0.032), 0.56)
 rubber = material('Feet | silicone placeholder', (0.018, 0.018, 0.019), 0.83)
 def srgb_channel(channel):
@@ -483,7 +483,6 @@ ink_on_dark = cap_color('CP-style cream legends', (239, 230, 207), 0.55, 0.07)
 if keycap_kit == 'noire':
     noire_black = cap_color('CR-style black ABS', (23, 23, 24), .50, .14)
     noire_cream = cap_color('muted warm legends', (211, 202, 184), .50, .14)
-    noire_accent = cap_color('warm ivory accent caps', (222, 214, 196), .50, .14)
 elif keycap_kit == 'dualshot2':
     dual_gray = cap_color('console gray', (121, 124, 128))
     dual_ink = cap_color('dark legends', (24, 25, 27), .55, .07)
@@ -497,8 +496,6 @@ elif keycap_kit == 'dualshot2':
 
 def cap_style(label, foundation_mat):
     if keycap_kit == 'noire':
-        if label in ('Esc', 'ISO Enter'):
-            return noire_accent, noire_black
         return noire_black, noire_cream
     if keycap_kit == 'dualshot2':
         arrows = {'←': 'yellow', '↑': 'red', '↓': 'teal', '→': 'blue'}
@@ -515,7 +512,7 @@ legend_font.pack()
 bpy.data.texts.new('Adwaita font license').write((ROOT / 'assets' / 'Adwaita-LICENSE.txt').read_text())
 wood = material('Walnut | provisional grain', (0.15, 0.062, 0.026), 0.44)
 grain(wood)
-black_bar = material('Bar | satin black anodized aluminum', (0.012, 0.015, 0.018), 0.46, 0.72)
+black_bar = material('Bar | satin black anodized aluminum', (.0115, .0115, .0115), .49, .60)
 wool = material('Deskmat | dense anthracite merino felt', (.015, .015, .0145), .98)
 wool_texture(wool)
 cork = material('Deskmat | thin natural cork backing', (.22, .128, .06), .93)
@@ -1085,22 +1082,17 @@ foundation_views = [
     (front_edge, 'Keycult_No2_TKL_Framfas.png', 850),
 ]
 
-variant_views = {
-    'noire': ('Keycult_No2_TKL_GMK_Noire.blend',
-              'Keycult_No2_TKL_GMK_Noire_Snedvy.png', 'Keycult_No2_TKL_GMK_Noire_Ovanifran.png'),
-    'dualshot2': ('Keycult_No2_TKL_GMK_Dualshot_2.blend',
-                  'Keycult_No2_TKL_GMK_Dualshot_2_Snedvy.png', 'Keycult_No2_TKL_GMK_Dualshot_2_Ovanifran.png'),
-}
-if keycap_kit in variant_views:
-    project, perspective, overhead = variant_views[keycap_kit]
-    views = [(hero, perspective, 950), (top, overhead, 915)]
-    if keycap_kit == 'noire':
-        views.extend([
-            (left, 'Keycult_No2_TKL_GMK_Noire_Snedvy_Vanster.png', 950),
-            (detail, 'Keycult_No2_TKL_GMK_Noire_Detalj.png', 900),
-            (front_face, 'Keycult_No2_TKL_GMK_Noire_Framsida.png', 535),
-            (rear, 'Keycult_No2_TKL_GMK_Noire_Baksida.png', 900),
-        ])
+noire_prefix = 'Keycult_No2_TKL_GMK_Noire_'
+if keycap_kit == 'noire':
+    project = 'Keycult_No2_TKL_GMK_Noire.blend'
+    views = [(cam, name.replace('Keycult_No2_TKL_', noire_prefix, 1), height)
+             for cam, name, height in foundation_views]
+elif keycap_kit == 'dualshot2':
+    project = 'Keycult_No2_TKL_GMK_Dualshot_2.blend'
+    views = [
+        (hero, 'Keycult_No2_TKL_GMK_Dualshot_2_Snedvy.png', 950),
+        (top, 'Keycult_No2_TKL_GMK_Dualshot_2_Ovanifran.png', 915),
+    ]
 else:
     project = 'Keycult_No2_TKL_Reviderad.blend'
     views = foundation_views
@@ -1118,23 +1110,7 @@ for cam, name, height in views:
     scene.render.filepath = str(OUT / name)
     bpy.ops.render.render(write_still=True)
 
-if keycap_kit == 'noire':
-    # The saved project and main views use black arrows. Swap only the four
-    # arrow objects for a directly comparable overhead image.
-    for label in ('←', '↑', '↓', '→'):
-        arrow = bpy.data.objects['Key | ' + label]
-        arrow.material_slots[0].link = 'OBJECT'
-        arrow.material_slots[0].material = noire_accent
-        mark = arrow.children[0]
-        mark.material_slots[0].link = 'OBJECT'
-        mark.material_slots[0].material = noire_black
-    scene.camera = top
-    rear_light.hide_render = True
-    scene.render.resolution_y = 915
-    scene.render.filepath = str(OUT / 'Keycult_No2_TKL_GMK_Noire_Ljusa_Pilar.png')
-    bpy.ops.render.render(write_still=True)
-
-if keycap_kit == 'foundation':
+if keycap_kit in ('foundation', 'noire'):
     # Flip the assembled keyboard onto its keycaps to match the underside photos.
     keyboard_contact.rotation_euler.x = math.pi - math.atan2(CASE_REAR-CASE_FRONT, KEYBOARD_DEPTH)
     keyboard_contact.location = metres((0, KEYBOARD_DEPTH, 0))
@@ -1155,5 +1131,6 @@ if keycap_kit == 'foundation':
     point_at(underside, (0, 70, 28))
     scene.camera = underside
     scene.render.resolution_y = 870
-    scene.render.filepath = str(OUT / 'Keycult_No2_TKL_Undersida.png')
+    prefix = noire_prefix if keycap_kit == 'noire' else 'Keycult_No2_TKL_'
+    scene.render.filepath = str(OUT / (prefix + 'Undersida.png'))
     bpy.ops.render.render(write_still=True)
