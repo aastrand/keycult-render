@@ -1,0 +1,796 @@
+import math
+from pathlib import Path
+
+import bpy
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+ROOT = Path(__file__).resolve().parent
+OUT = ROOT / 'output'
+OUT.mkdir(exist_ok=True)
+KEYBOARD_WIDTH = 355.0
+KEYBOARD_DEPTH = 143.0
+CASE_FRONT = 19.8
+CASE_REAR = 40.56
+FEET = 1.75
+KEYBOARD_SINK = 1.15
+REST_FEET = 0.9
+REST_SINK = 0.40
+TYPING_ANGLE = 8.5
+REST_WIDTH = 356.0
+REST_DEPTH = 68.5
+REST_REAR = 20.0
+REST_ANGLE = 8.0
+BAR_DEPTH = 23.0
+GAP = 2.0
+UNIT = 19.05
+
+# Lower front and rear profiles also define how the stainless insert wraps under
+# the rear wall. The long side bevel is taller and feathers into these profiles.
+LOWER_CASE_PROFILE = [
+    (0.0, 4.10, 3.80, 1.48, 1.12),
+    (0.23, 3.79, 3.54, 1.21, 1.26),
+    (0.78, 3.19, 3.04, .86, 1.45),
+    (1.72, 2.30, 2.27, .54, 1.73),
+    (3.05, 1.26, 1.31, .26, 2.02),
+    (4.38, .48, .55, .08, 2.31),
+    (5.39, .09, .12, .02, 2.49),
+    (5.95, 0, 0, 0, 2.56),
+]
+SIDE_BEVEL_INSETS = [5.10, 4.93, 4.42, 3.60, 2.45, 1.28, .40, 0]
+SIDE_BEVEL_FRONT = 9.4
+SIDE_BEVEL_REAR = 12.4
+
+
+def metres(point):
+    return tuple(value / 1000 for value in point)
+
+
+def material(name, color, roughness, metallic=0.0):
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = (*color, 1)
+    mat.use_nodes = True
+    shader = mat.node_tree.nodes.get('Principled BSDF')
+    shader.inputs['Base Color'].default_value = (*color, 1)
+    shader.inputs['Metallic'].default_value = metallic
+    shader.inputs['Roughness'].default_value = roughness
+    return mat
+
+
+def bevel(obj, width, segments=4):
+    modifier = obj.modifiers.new('Edge radius (visual proxy)', 'BEVEL')
+    modifier.width = width / 1000
+    modifier.segments = segments
+    modifier.harden_normals = True
+    normals = obj.modifiers.new('Weighted normals', 'WEIGHTED_NORMAL')
+    normals.keep_sharp = True
+
+
+def solid(name, lower, upper, mat=None, cap_faces=None):
+    verts = [metres(p) for p in lower + upper]
+    mesh = bpy.data.meshes.new(name)
+    count = len(lower)
+    caps = cap_faces if cap_faces is not None else [tuple(range(count))]
+    faces = [tuple(reversed(cap)) for cap in caps]
+    faces += [tuple(count+i for i in cap) for cap in caps]
+    for i in range(count):
+        j = (i + 1) % count
+        faces.append((i, j, count + j, count + i))
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    if mat:
+        mesh.materials.append(mat)
+    return obj
+
+
+def wedge(name, x0, x1, y0, y1, base, front, rear, mat=None):
+    return solid(name, [
+        (x0, y0, base), (x1, y0, base), (x1, y1, base), (x0, y1, base),
+    ], [
+        (x0, y0, front), (x1, y0, front), (x1, y1, rear), (x0, y1, rear),
+    ], mat)
+
+
+def level_box(name, x0, x1, y0, y1, lower, upper, mat=None):
+    return wedge(name, x0, x1, y0, y1, lower, upper, upper, mat)
+
+
+def outline(x0, x1, y0, y1, radius, seam=None, steps=7):
+    points = []
+    corners = [
+        (x1-radius, y0+radius, -90), (x1-radius, y1-radius, 0),
+        (x0+radius, y1-radius, 90), (x0+radius, y0+radius, 180),
+    ]
+    for corner, (cx, cy, start) in enumerate(corners):
+        for i in range(steps+1):
+            angle = math.radians(start + i * 90 / steps)
+            points.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
+        if seam is not None and corner in (0, 2):
+            points.append((x1 if corner == 0 else x0, seam))
+    return points
+
+
+def shell(name, rings, materials, seam_positions=None):
+    n = len(rings[0])
+    faces = []
+    indices = []
+
+    def cap(layer, reverse):
+        start = layer*n
+        seam = None if seam_positions is None else seam_positions[layer]
+        for material_index in range(1 if seam is None else 2):
+            face = [start+i for i, (_, y, _) in enumerate(rings[layer])
+                    if seam is None or y == seam or (y > seam) == bool(material_index)]
+            faces.append(tuple(reversed(face)) if reverse else tuple(face))
+            indices.append(material_index)
+
+    cap(0, True)
+    for layer in range(len(rings)-1):
+        for i in range(n):
+            j = (i+1) % n
+            faces.append((layer*n+i, layer*n+j, (layer+1)*n+j, (layer+1)*n+i))
+            y_pair = rings[layer][i][1], rings[layer][j][1]
+            indices.append(int(seam_positions is not None and sum(y_pair)/2 > seam_positions[layer]))
+    cap(len(rings)-1, False)
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([metres(point) for ring in rings for point in ring], [], faces)
+    mesh.update()
+    for mat in materials:
+        mesh.materials.append(mat)
+    for polygon, index in zip(mesh.polygons, indices):
+        polygon.material_index = index
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def keyboard_case(mat):
+    half = KEYBOARD_WIDTH/2
+    rings = []
+    for (height, side, front, rear, radius), side_inset in zip(
+            LOWER_CASE_PROFILE, SIDE_BEVEL_INSETS, strict=True):
+        rise_fraction = height / LOWER_CASE_PROFILE[-1][0]
+        ring = []
+        for x, y in outline(-half+side, half-side, front, KEYBOARD_DEPTH-rear, radius):
+            # The side is fully bevelled at the side tangent and merges into
+            # the shorter front and rear profiles around each plan corner.
+            side_weight = (abs(x) - (half-side-radius)) / radius
+            side_weight = min(1.0, max(0.0, side_weight))
+            side_height = SIDE_BEVEL_FRONT + (SIDE_BEVEL_REAR-SIDE_BEVEL_FRONT)*y/KEYBOARD_DEPTH
+            z = FEET + height + side_weight * (side_height*rise_fraction-height)
+            x -= math.copysign(side_weight * (side_inset-side), x)
+            ring.append((x, y, z))
+        rings.append(ring)
+
+    # A shallow edge break on the deck, with small eased transitions
+    # either side of the main machining facet.
+    for inset, drop in [(0,.53), (.04,.43), (.10,.34), (.39,.08), (.49,.025), (.54,0)]:
+        ring = []
+        for x, y in outline(-half+inset, half-inset, inset, KEYBOARD_DEPTH-inset,
+                            2.56-inset):
+            normalized_depth = (y-inset)/(KEYBOARD_DEPTH-2*inset)
+            deck_height = FEET + CASE_FRONT + (CASE_REAR-CASE_FRONT)*normalized_depth
+            ring.append((x, y, deck_height-drop))
+        rings.append(ring)
+    return shell('No. 2 TKL | lower perimeter bevel and eased deck edge', rings, [mat])
+
+
+def rear_reveal(name, half_width, lower, seam, radius, front_y, back_y, mat=None):
+    shoulder = half_width-radius
+    center_z = seam-radius
+    corner = [(shoulder+radius*math.cos(math.radians(angle)),
+               center_z+radius*math.sin(math.radians(angle)))
+              for angle in range(0, 91, 9)]
+    # Follow the same lower profile as the case, with a continuous rim around
+    # the insert even where the side turns in toward the underside.
+    right = [(half_width-side*.66, FEET+height, rear)
+             for height, side, _, rear, _ in LOWER_CASE_PROFILE]
+    right[0] = (right[0][0], lower, right[0][2])
+    profile = right + [(x, z, 0) for x, z in corner]
+    profile += [(-x, z, rear) for x, z, rear in reversed(profile)]
+    last = len(profile)-1
+    caps = [(i, i+1, last-i-1, last-i) for i in range(len(right)-1)]
+    caps.append(tuple(range(len(right)-1, len(profile)-len(right)+1)))
+    return solid(name, [(x, back_y-rear, z) for x, z, rear in profile],
+                 [(x, front_y, z) for x, z, _ in profile], mat, cap_faces=caps)
+
+
+def wrist_shell(mat_bar, mat_wood, y0, y1, seam):
+    half = REST_WIDTH/2
+    slope = math.tan(math.radians(REST_ANGLE))
+    top_rear_y = y1-2.65
+    rings = []
+    seam_positions = []
+    # The front plane leans back with the wedge. The narrow, flat chamfer
+    # follows the black bar over its full width and rolls around its corners.
+    # The bar projects farther rearward above the stepped join.
+    for side, front, rear, radius, absolute_z, top_drop, seam_depth in [
+        (.49, .60, .65, 2.45, 0.0, None, 15.55),
+        (.13, .14, .17, 2.90, .28, None, 15.55),
+        (0, 0, 0, 3.09, .72, None, 15.55),
+        (.26, 1.03, 1.03, 2.83, 8.86, None, 15.55),
+        (.28, 1.15, 1.14, 2.82, 9.84, None, 23.00),
+        (.31, 1.23, 2.22, 2.73, None, .73, 23.00),
+        (.35, 1.29, 2.27, 2.68, None, .61, 23.00),
+        (.68, 1.98, 2.58, 2.36, None, .08, 23.00),
+        (.76, 2.10, 2.65, 2.27, None, 0, 23.00),
+    ]:
+        ring = []
+        seam_y = seam if seam_depth == BAR_DEPTH else y0 + seam_depth
+        seam_positions.append(seam_y)
+        for x, y in outline(-half+side, half-side, y0+front, y1-rear, radius, seam_y):
+            z = absolute_z if absolute_z is not None else REST_REAR - (top_rear_y-y)*slope - top_drop
+            ring.append((x,y,z))
+        rings.append(ring)
+    obj = shell('R2 TKL | flat front chamfer, stepped aluminum-to-walnut joint',
+                rings, [mat_bar, mat_wood], seam_positions)
+    for face in obj.data.polygons[2:-2]:
+        if abs(face.normal.x) > .10:
+            face.use_smooth = True
+    obj['Aluminum depth at top (mm, inferred)'] = 23.0
+    obj['Aluminum depth at bottom (mm, inferred)'] = 15.55
+    obj['Machined front bevel projected width (mm, inferred)'] = .81
+    return obj
+
+
+def xz_prism(name, x0, x1, z0, z1, radius, near_y, far_y, mat=None):
+    profile = outline(x0, x1, z0, z1, radius, steps=10)
+    return solid(name, [(x, far_y, z) for x, z in profile],
+                 [(x, near_y, z) for x, z in profile], mat)
+
+
+def subtract(obj, cutter):
+    bpy.context.view_layer.objects.active = obj
+    modifier = obj.modifiers.new('Switch opening', 'BOOLEAN')
+    modifier.operation = 'DIFFERENCE'
+    modifier.object = cutter
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    bpy.data.objects.remove(cutter, do_unlink=True)
+
+
+def union(obj, addition):
+    bpy.context.view_layer.objects.active = obj
+    modifier = obj.modifiers.new('Continuous baseplate', 'BOOLEAN')
+    modifier.operation = 'UNION'
+    modifier.object = addition
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    bpy.data.objects.remove(addition, do_unlink=True)
+
+
+def grain(mat):
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    shader = nodes.get('Principled BSDF')
+    shader.inputs['Specular IOR Level'].default_value = .29
+    shader.inputs['Coat Weight'].default_value = .08
+    shader.inputs['Coat Roughness'].default_value = .45
+    coords = nodes.new('ShaderNodeTexCoord')
+
+    def fibers(stretch_by, scale, detail, distortion):
+        stretch = nodes.new('ShaderNodeVectorMath')
+        stretch.operation = 'MULTIPLY'
+        stretch.inputs[1].default_value = stretch_by
+        links.new(coords.outputs['Generated'], stretch.inputs[0])
+        noise = nodes.new('ShaderNodeTexNoise')
+        noise.inputs['Scale'].default_value = scale
+        noise.inputs['Detail'].default_value = detail
+        noise.inputs['Distortion'].default_value = distortion
+        links.new(stretch.outputs['Vector'], noise.inputs['Vector'])
+        return noise.outputs['Fac']
+
+    field = fibers((3.0, 10.0, 2.6), 2.05, 3, 1.3)
+    streaks = fibers((10.0, 85.0, 16.0), 2.5, 2.5, 1.2)
+    pores = fibers((78.0, 420.0, 62.0), 2.55, 2.2, .38)
+    combine = nodes.new('ShaderNodeMixRGB')
+    combine.inputs[0].default_value = .58
+    links.new(field, combine.inputs[1])
+    links.new(streaks, combine.inputs[2])
+    color_nodes = nodes.new('ShaderNodeValToRGB')
+    ramp = color_nodes.color_ramp
+    ramp.elements[0].position = .22
+    ramp.elements[0].color = (.018, .006, .0034, 1)
+    ramp.elements[1].position = .78
+    ramp.elements[1].color = (.098, .048, .024, 1)
+    ramp.elements.new(.50).color = (.049, .0215, .012, 1)
+    links.new(combine.outputs[0], color_nodes.inputs[0])
+    links.new(color_nodes.outputs[0], shader.inputs['Base Color'])
+    roughness = nodes.new('ShaderNodeMapRange')
+    roughness.inputs['To Min'].default_value = .39
+    roughness.inputs['To Max'].default_value = .62
+    links.new(streaks, roughness.inputs['Value'])
+    links.new(roughness.outputs['Result'], shader.inputs['Roughness'])
+    bump = nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = .25
+    bump.inputs['Distance'].default_value = .00007
+    links.new(pores, bump.inputs['Height'])
+    links.new(bump.outputs[0], shader.inputs['Normal'])
+
+
+def wool_texture(mat):
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    shader = nodes.get('Principled BSDF')
+    shader.inputs['Sheen Weight'].default_value = .20
+    shader.inputs['Sheen Tint'].default_value = (.20, .21, .22, 1)
+    shader.inputs['Sheen Roughness'].default_value = .85
+    shader.inputs['Specular IOR Level'].default_value = .085
+    coords = nodes.new('ShaderNodeTexCoord')
+    fine = nodes.new('ShaderNodeTexNoise')
+    fine.inputs['Scale'].default_value = 4200
+    fine.inputs['Detail'].default_value = 2.0
+    links.new(coords.outputs['Object'], fine.inputs['Vector'])
+    flecks = nodes.new('ShaderNodeTexNoise')
+    flecks.inputs['Scale'].default_value = 1800
+    flecks.inputs['Detail'].default_value = 2.2
+    links.new(coords.outputs['Object'], flecks.inputs['Vector'])
+    ramp_node = nodes.new('ShaderNodeValToRGB')
+    ramp = ramp_node.color_ramp
+    ramp.elements[0].position = .25
+    ramp.elements[0].color = (.0028,.0031,.0036,1)
+    ramp.elements[1].position = .82
+    ramp.elements[1].color = (.026,.028,.031,1)
+    ramp.elements.new(.57).color = (.0085,.0094,.0108,1)
+    links.new(flecks.outputs['Fac'], ramp_node.inputs[0])
+    links.new(ramp_node.outputs[0], shader.inputs['Base Color'])
+    bump = nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = .26
+    bump.inputs['Distance'].default_value = .00019
+    links.new(fine.outputs['Fac'], bump.inputs['Height'])
+    links.new(bump.outputs[0], shader.inputs['Normal'])
+
+
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.object.delete(use_global=False)
+scene = bpy.context.scene
+scene.unit_settings.system = 'METRIC'
+scene.unit_settings.length_unit = 'MILLIMETERS'
+scene['Study status'] = 'ISO WK with Cherry-profile CAD and Foundation CYL R2 row assignment. Exterior case and finish approximated.'
+scene['Cherry profile geometry'] = 'Santiago Castelo, endeavoursc/cherry-mx-keycaps (MIT), FBX at ac20c0f.'
+bpy.data.texts.new('Cherry CAD license').write((ROOT / 'assets' / 'Cherry-MIT.txt').read_text())
+scene['Foot assumptions (mm)'] = 'Keyboard 1.75 mm free height, 1.15 mm into wool. Rest pads 0.9 mm free height, 0.4 mm into wool. R2 foot geometry unverified.'
+scene['Keyboard reference'] = 'https://resources.keycult.com/specs_no_2_tkl.html'
+scene['Wrist rest reference'] = 'https://novelkeys.com/products/keycult-wrist-rests-r2'
+scene['Wrist rest bar nominal depth (mm)'] = BAR_DEPTH
+scene['Wrist rest bar note'] = 'Approximate top seam traced from the published drawing. Internal joint omitted.'
+scene['Gap (mm)'] = GAP
+scene['Keyboard opening and layout'] = 'ISO WK, shown with Swedish legends.'
+scene['Materials'] = 'Appearance matched visually to vendor images. Custom procedural walnut and licensed Cherry-profile CAD. Physical samples not measured.'
+scene['Foundation reference'] = 'https://www.swagkey.kr/1733221419/?idx=1575'
+
+case_mat = material('Case | black anodized aluminum, preview', (0.022, 0.025, 0.029), 0.35, 0.72)
+plate = material('Interior | dark placeholder', (0.025, 0.028, 0.032), 0.56)
+rubber = material('Feet | silicone placeholder', (0.018, 0.018, 0.019), 0.83)
+def srgb_channel(channel):
+    channel /= 255
+    return channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
+
+
+def cap_color(name, rgb, roughness=0.46, specular=0.22):
+    mat = material('Foundation | ' + name, tuple(map(srgb_channel, rgb)), roughness)
+    mat.node_tree.nodes.get('Principled BSDF').inputs['Specular IOR Level'].default_value = specular
+    return mat
+
+
+cap_a = cap_color('warm ivory alphas', (171, 160, 137))
+cap_b = cap_color('warm taupe modifiers', (111, 102, 87))
+cap_black = cap_color('charcoal Esc', (53, 51, 45))
+cap_green = cap_color('sage Shift', (96, 142, 106))
+cap_red = cap_color('brick Control', (148, 40, 35))
+cap_orange = cap_color('orange Super', (193, 81, 26))
+cap_teal = cap_color('teal Alt', (25, 82, 91))
+ink_on_light = cap_color('taupe legends', (43, 36, 24), 0.61, 0.035)
+ink_on_dark = cap_color('CP-style cream legends', (239, 230, 207), 0.55, 0.07)
+legend_font = bpy.data.fonts.load(str(ROOT / 'assets' / 'AdwaitaSans-Regular.ttf'))
+legend_font.pack()
+bpy.data.texts.new('Adwaita font license').write((ROOT / 'assets' / 'Adwaita-LICENSE.txt').read_text())
+wood = material('Walnut | provisional grain', (0.15, 0.062, 0.026), 0.44)
+grain(wood)
+black_bar = material('Bar | black anodized aluminum, preview', (0.012, 0.015, 0.018), 0.38, 0.72)
+wool = material('Deskmat | charcoal wool preview', (0.009, 0.0105, 0.014), 0.94)
+wool_texture(wool)
+table = material('Backdrop | neutral graphite', (0.046, 0.049, 0.055), 0.86)
+
+case = keyboard_case(case_mat)
+case['Front height without feet (mm)'] = CASE_FRONT
+case['Rear height without feet (mm)'] = CASE_REAR
+case['Additional feet (mm)'] = FEET
+case['Typing angle (degrees)'] = TYPING_ANGLE
+case['Side bevel rise from underside (mm, inferred)'] = [SIDE_BEVEL_FRONT, SIDE_BEVEL_REAR]
+field_left = -174
+nav_left = field_left + 15.25 * UNIT
+main_right = field_left + 15 * UNIT
+nav_right = nav_left + 3 * UNIT
+nav_front = 7 + 3 * UNIT
+function_row_front = 111.5
+function_groups = [(0, 1), (2, 6), (6.5, 10.5), (11, 15)]
+function_openings = [
+    (field_left + start * UNIT, field_left + end * UNIT, function_row_front, function_row_front + UNIT)
+    for start, end in function_groups
+]
+openings = [
+    (field_left, main_right, 7, 7 + 5 * UNIT),
+    *function_openings,
+    (nav_left, nav_right, function_row_front, function_row_front + UNIT),
+    (nav_left, nav_right, nav_front, nav_front + 2 * UNIT),
+    (nav_left, nav_right, 7, 7 + UNIT),
+    (nav_left + UNIT, nav_left + 2 * UNIT, 7 + UNIT, 7 + 2 * UNIT),
+]
+assert all(a[1] < b[0] for a, b in zip(function_openings, function_openings[1:]))
+assert function_openings[-1][1] < nav_left
+for x0, x1, y0, y1 in openings:
+    subtract(case, level_box('Temporary cutter', x0, x1, y0, y1, 10, 52))
+rear_join_z = FEET + 15.2
+rear_x = 88.0
+rear_setback = .15
+rear_half_width = 172.0
+rear_top_radius = 5.3
+pocket = rear_reveal('Rear baseplate pocket tool', rear_half_width, FEET-2.0,
+                     rear_join_z, rear_top_radius, 138.7, 146)
+subtract(case, pocket)
+insert_mat = material('Baseplate | mirror-polished stainless steel', (.64, .65, .67), .105, 1.0)
+insert = rear_reveal('No. 2 TKL | stainless steel baseplate', rear_half_width-.17,
+                     FEET+.015, rear_join_z-.14, rear_top_radius-.13,
+                     138.9, KEYBOARD_DEPTH-rear_setback, insert_mat)
+floor_shape = outline(-171.25, 171.25, 4.1, 142.1, 3.25)
+floor_pocket = solid('Baseplate underside pocket tool',
+                     [(x, y, FEET-3.0) for x, y in floor_shape],
+                     [(x, y, FEET+1.50) for x, y in floor_shape])
+subtract(case, floor_pocket)
+plate_shape = outline(-171.04, 171.04, 4.31, 141.86, 3.2)
+plate_floor = solid('Stainless underside',
+                    [(x, y, FEET+.025) for x, y in plate_shape],
+                    [(x, y, FEET+1.37) for x, y in plate_shape], insert_mat)
+union(insert, plate_floor)
+
+for component in (case, insert):
+    bore = xz_prism('USB-C counterbore tool', rear_x-6.25, rear_x+6.25,
+                    rear_join_z-4.1, rear_join_z+4.1, 3.95, 137.2, 146)
+    subtract(component, bore)
+bevel(insert, .11, 4)
+connector_metal = material('USB-C | dark nickel shell', (.085, .096, .112), .34, .82)
+port_shadow = material('USB-C | recessed cavity', (.004, .0045, .006), .82)
+housing = xz_prism('USB-C | back of machined recess', rear_x-6.1, rear_x+6.1,
+                   rear_join_z-3.95, rear_join_z+3.95, 3.8, 137.16, 137.43, port_shadow)
+connector = xz_prism('USB-C | connector shell', rear_x-4.42, rear_x+4.42,
+                     rear_join_z-1.65, rear_join_z+1.65, 1.55, 137.32, 139.0, connector_metal)
+subtract(connector, xz_prism('USB-C | socket opening tool', rear_x-4.03, rear_x+4.03,
+                             rear_join_z-1.32, rear_join_z+1.32, 1.22, 137.46, 140.6))
+bevel(connector, .1, 3)
+level_box('USB-C | internal tongue', rear_x-3.07, rear_x+3.07, 137.38, 138.69,
+          rear_join_z-.26, rear_join_z+.25, port_shadow)
+bevel(case, .16, 4)
+case_top = lambda y: FEET + CASE_FRONT + (CASE_REAR - CASE_FRONT) * y / KEYBOARD_DEPTH
+for i, (x0, x1, y0, y1) in enumerate(openings, 1):
+    floor = wedge(f'Switch bed {i}', x0 + .05, x1 - .05, y0 + .05, y1 - .05,
+                  8, case_top(y0) - 3.5, case_top(y1) - 3.5, plate)
+for x0, y0 in [(-155, 12), (132, 12), (-155, 119), (132, 119)]:
+    foot = level_box('Silicone foot', x0, x0 + 23, y0, y0 + 11, 0, FEET + .08, rubber)
+    bevel(foot, .42)
+
+typing_slope = math.tan(math.radians(TYPING_ANGLE))
+source_path = ROOT / 'assets' / 'cherry-keycaps.fbx'
+existing_objects = set(bpy.data.objects)
+bpy.ops.import_scene.fbx(filepath=str(source_path))
+imported_objects = set(bpy.data.objects) - existing_objects
+source_objects = {obj.name: obj for obj in imported_objects if obj.type == 'MESH'}
+mesh_templates = {}
+colored_templates = {}
+
+
+def cap_template(name):
+    if name not in mesh_templates:
+        source = source_objects[name]
+        mesh = source.data.copy()
+        mesh.materials.clear()
+        points = [source.matrix_world @ vertex.co for vertex in mesh.vertices]
+        minimum = [min(v[i] for v in points) for i in range(3)]
+        maximum = [max(v[i] for v in points) for i in range(3)]
+        center_x = (minimum[0] + maximum[0]) / 2
+        center_y = (minimum[2] + maximum[2]) / 2
+        for vertex, point in zip(mesh.vertices, points):
+            vertex.co = (point.x - center_x, point.z - center_y, maximum[1] - point.y)
+        mesh.validate()
+        mesh.update()
+        for polygon in mesh.polygons:
+            polygon.use_smooth = True
+        tree = BVHTree.FromPolygons(
+            [vertex.co.copy() for vertex in mesh.vertices],
+            [tuple(poly.vertices) for poly in mesh.polygons],
+        )
+        mesh_templates[name] = mesh, tree, (maximum[0] - minimum[0]) * 1000
+    return mesh_templates[name]
+
+
+def cap_object(label, template, x, y, mat):
+    mesh, tree, width = cap_template(template)
+    template_material = (template, mat.name)
+    if template_material not in colored_templates:
+        colored = mesh.copy()
+        colored.name = template + ' | ' + mat.name
+        colored.materials.append(mat)
+        colored_templates[template_material] = colored
+    obj = bpy.data.objects.new('Key | ' + (label or 'Space'), colored_templates[template_material])
+    bpy.context.collection.objects.link(obj)
+    obj.rotation_euler.x = math.radians(TYPING_ANGLE)
+    center_y = y
+    obj.location = metres((x, center_y, case_top(center_y) - 0.67))
+    obj['Cherry CAD mesh'] = template
+    return obj, tree, width
+
+
+def legend(cap, surface, label, x, y, size, material):
+    if not label:
+        return
+    text = bpy.data.curves.new('Legend | ' + label, 'FONT')
+    text.font = legend_font
+    text.body = label
+    text.size = size / 1000
+    text.materials.append(ink_on_light if material == cap_a else ink_on_dark)
+    obj = bpy.data.objects.new('Legend source', text)
+    bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.update()
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(obj, do_unlink=True)
+    bpy.data.curves.remove(text)
+    obj = bpy.data.objects.new('Legend | ' + label, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.parent = cap
+    obj.matrix_parent_inverse = Matrix.Identity(4)
+    for vertex in mesh.vertices:
+        ray_x = vertex.co.x + x / 1000
+        ray_y = vertex.co.y + y / 1000
+        hit, _, _, _ = surface.ray_cast(Vector((ray_x, ray_y, .035)), Vector((0, 0, -1)))
+        if hit is None:
+            raise ValueError(f'Legend {label!r} outside cap at {ray_x*1000:.2f}, {ray_y*1000:.2f}')
+        vertex.co = (ray_x, ray_y, hit.z + .000055)
+    mesh.update()
+
+
+dual_legends = {
+    '§': ('½', '§'), '1': ('!', '1'), '2': ('"', '2'), '3': ('#', '3'),
+    '4': ('¤', '4'), '5': ('%', '5'), '6': ('&', '6'), '7': ('/', '7'),
+    '8': ('(', '8'), '9': (')', '9'), '0': ('=', '0'), '+': ('?', '+'),
+    '´': ('`', '´'), '¨': ('^', '¨'), "'": ('*', "'"), '<': ('>', '<'),
+    ',': (';', ','), '.': (':', '.'), '-': ('_', '-'),
+}
+modifier_legends = {'Backspace': '← Backspace', 'Tab': '⇥ Tab', 'Shift': '⇧ Shift'}
+
+
+def key(label, x, y, units, row, mat):
+    profile = (1, 1, 2, 3, 4, 4)[row]
+    if units == 6.25:
+        template = 'Convex_6.25u'
+    elif label in ('F', 'J') and profile == 3:
+        template = 'R3_1u_Barred'
+    else:
+        template = f'R{profile}_{units:g}u'
+    obj, surface, width = cap_object(label, template, x, y, mat)
+    pos_x = -width / 2 + 4.0
+    if label in dual_legends:
+        marks = [(dual_legends[label][0], 2.45, 4.2), (dual_legends[label][1], -1.65, 4.2)]
+    elif label in ('←', '↓', '→', '↑'):
+        pos_x = -2.0
+        marks = [(label, -1.35, 5.7)]
+    else:
+        marks = [(modifier_legends.get(label, label), 1.65, 5.75 if len(label) == 1 else 3.75)]
+    for mark, y_in_cap, size in marks:
+        legend(obj, surface, mark, pos_x, y_in_cap, size, mat)
+
+
+def iso_enter():
+    width = 1.5 * UNIT
+    y = 7 + 3 * UNIT
+    obj, surface, _ = cap_object('ISO Enter', 'R2-R3_ISO_Enter', main_right - width / 2, y, cap_b)
+    legend(obj, surface, '↵ Enter', -7.0, 9.0, 3.75, cap_b)
+
+
+bottom = [
+    ('Control', 1.25, cap_red), ('Super', 1.25, cap_orange), ('Alt', 1.25, cap_teal),
+    ('', 6.25, cap_a), ('Alt', 1.25, cap_teal), ('Super', 1.25, cap_b),
+    ('Menu', 1.25, cap_b), ('Control', 1.25, cap_red),
+]
+rows = [
+    bottom,
+    [('Shift', 1.25, cap_green)] + [(letter, 1, cap_a) for letter in '<ZXCVBNM,.-'] + [('Shift', 2.75, cap_green)],
+    [('Caps Lock', 1.75, cap_b)] + [(letter, 1, cap_a) for letter in "ASDFGHJKLÖÄ'"],
+    [('Tab', 1.5, cap_b)] + [(letter, 1, cap_a) for letter in 'QWERTYUIOPÅ¨'],
+    [(letter, 1, cap_a) for letter in '§1234567890+´'] + [('Backspace', 2, cap_b)],
+]
+for row, keys in enumerate(rows):
+    x = field_left
+    for label, width, cap_material in keys:
+        key(label, x + width * UNIT / 2, 7 + (row + .5) * UNIT,
+            width, [5, 4, 3, 2, 1][row], cap_material)
+        x += width * UNIT
+    missing_units = {2: 1.25, 3: 1.5}.get(row, 0)
+    assert math.isclose(x + missing_units * UNIT, main_right)
+iso_enter()
+
+function_keys = [(0, 'Esc')] + [
+    (start + column, f'F{group * 4 + column + 1}')
+    for group, (start, _) in enumerate(function_groups[1:])
+    for column in range(4)
+]
+for offset, label in function_keys:
+    caps = cap_black if label == 'Esc' else cap_a if offset < 6 or offset > 10 else cap_b
+    key(label, field_left + (offset + .5) * UNIT, 111.5 + UNIT / 2, 1, 0, caps)
+navigation_rows = [
+    (7 + .5 * UNIT, 5, ['←', '↓', '→']),
+    (7 + 1.5 * UNIT, 4, ['', '↑', '']),
+    (nav_front + .5 * UNIT, 2, ['Delete', 'End', 'PgDn']),
+    (nav_front + 1.5 * UNIT, 1, ['Insert', 'Home', 'PgUp']),
+    (111.5 + .5 * UNIT, 0, ['PrtSc', 'Scroll', 'Pause']),
+]
+for y, profile, labels in navigation_rows:
+    for column, label in enumerate(labels):
+        if label:
+            key(label, nav_left + (column + .5) * UNIT, y, 1, profile, cap_b)
+
+def key_center_y(label):
+    return bpy.data.objects['Key | ' + label].location.y * 1000
+
+assert math.isclose(key_center_y('Delete') - key_center_y('↑'), 2 * UNIT, abs_tol=.001)
+assert math.isclose(key_center_y('Delete'), key_center_y('Q'), abs_tol=.001)
+assert math.isclose(key_center_y('Insert'), key_center_y('1'), abs_tol=.001)
+key_count = sum(obj.name.startswith('Key | ') for obj in bpy.context.collection.objects)
+assert key_count == 88, key_count
+
+for obj in imported_objects:
+    bpy.data.objects.remove(obj, do_unlink=True)
+
+keyboard_objects = tuple(obj for obj in bpy.context.collection.objects if obj.parent is None)
+keyboard_contact = bpy.data.objects.new('Keyboard | wool compression', None)
+bpy.context.collection.objects.link(keyboard_contact)
+keyboard_contact.empty_display_size = 0.007
+for obj in keyboard_objects:
+    obj.parent = keyboard_contact
+keyboard_contact.location.z = -KEYBOARD_SINK / 1000
+
+rest_y0 = -GAP - REST_DEPTH
+rest_y1 = -GAP
+seam = rest_y0 + BAR_DEPTH
+body = wrist_shell(black_bar, wood, rest_y0, rest_y1, seam)
+rest_parts = [body]
+for x0, y0 in [(-161, rest_y0 + 8), (140, rest_y0 + 8), (-161, rest_y1 - 15), (140, rest_y1 - 15)]:
+    pad = level_box('Wrist rest | anti-slip pad (assumed)', x0, x0 + 21, y0, y0 + 7, -REST_FEET, .06, rubber)
+    bevel(pad, .32)
+    rest_parts.append(pad)
+rest_contact = bpy.data.objects.new('Wrist rest | wool compression', None)
+bpy.context.collection.objects.link(rest_contact)
+rest_contact.empty_display_size = 0.007
+for obj in rest_parts:
+    obj.parent = rest_contact
+rest_contact.location.z = (REST_FEET - REST_SINK) / 1000
+body['Full support width (mm)'] = REST_WIDTH
+body['Full support depth (mm)'] = REST_DEPTH
+body['Rear height (mm)'] = REST_REAR
+body['Tilt (degrees)'] = REST_ANGLE
+
+deskmat = level_box('Dark grey Merino felt | 3 mm', -780, 780, -650, 760, -3, 0, wool)
+bevel(deskmat, .65)
+scene['Deskmat reference'] = 'Grovemade Dark Grey 3 mm merino felt; procedural texture.'
+scene['Edge geometry'] = 'The side bevel rises 9.4 to 12.4 mm along the depth and merges into shallower front and rear profiles. Estimated from the supplied case photographs.'
+scene['Raw profile reference'] = 'https://keycult.com/products/no-2-tkl-raw-edition'
+scene['Rear reference'] = 'https://keycult.com/pages/no-2-build-log and Keycult No. 2/TKL Rev. 2 Matte Black & Blue Waves product photos.'
+scene['Rear revisions'] = 'The baseplate follows the lower rear contour, with radiused upper ends and a chassis rim around the corners. The USB-C counterbore crosses the join. Dimensions are inferred visually.'
+scene['Stainless steel finish reference'] = 'https://geon.works/products/keycult-no-2-tkl-bottom'
+scene['Lighting'] = 'Directional broad key, low fill and edge light; dark charcoal wool.'
+level_box('Studio backdrop', -1500, 1500, -1500, 1500, -30, -3.1, table)
+
+scene.world.use_nodes = True
+background = scene.world.node_tree.nodes.get('Background')
+background.inputs['Color'].default_value = (.61, .61, .61, 1)
+background.inputs['Strength'].default_value = .12
+
+
+def point_at(obj, target, up='Y'):
+    obj.rotation_euler = (Vector(metres(target)) - obj.location).to_track_quat('-Z', up).to_euler()
+
+
+def softbox(name, xyz, target, watts, width, depth):
+    light = bpy.data.lights.new(name, 'AREA')
+    light.energy = watts
+    light.shape = 'RECTANGLE'
+    light.size, light.size_y = width, depth
+    obj = bpy.data.objects.new(name, light)
+    bpy.context.collection.objects.link(obj)
+    obj.location = metres(xyz)
+    point_at(obj, target)
+    return obj
+
+
+softbox('Key | soft directional light', (-270, -140, 320), (0, 20, 0), 21, .33, .24)
+softbox('Fill | low neutral bounce', (300, 30, 275), (0, 25, 18), 4, .44, .40)
+softbox('Rim | soft edge light', (60, 310, 235), (0, 50, 25), 7, .37, .13)
+softbox('Low grazing light for wool and edge breaks', (385, -100, 145), (0, 0, 12), 1.4, .22, .10)
+profile_light = softbox('Side profile only | broad fill', (520, -22, 85), (0, 36, 20), 11, .38, .20)
+profile_light.hide_render = True
+profile_light.hide_viewport = True
+rear_light = softbox('Rear detail only | broad fill', (35, 430, 160), (10, 130, 19), 11, .33, .19)
+rear_light.hide_render = True
+rear_light.hide_viewport = True
+front_light = softbox('Wrist chamfer only | grazing strip', (-160, -295, 148), (-75, -68, 13), 5, .34, .065)
+front_light.hide_render = True
+front_light.hide_viewport = True
+
+
+def camera(name, xyz, target, scale, rotation=None, lens=None):
+    cam = bpy.data.cameras.new(name)
+    cam.type = 'PERSP' if lens else 'ORTHO'
+    if lens:
+        cam.lens = lens
+    cam.ortho_scale = scale / 1000
+    cam.clip_start = .001
+    cam.clip_end = 10
+    obj = bpy.data.objects.new(name, cam)
+    bpy.context.collection.objects.link(obj)
+    obj.location = metres(xyz)
+    if rotation is None:
+        point_at(obj, target)
+    else:
+        obj.rotation_euler = rotation
+    return obj
+
+
+top = camera('01 | Orthographic top', (0, 36, 600), (0, 36, 0), 414, (0, 0, 0))
+side = camera('02 | Orthographic right side', (680, 36, 25), (0, 36, 25), 255)
+hero = camera('03 | Right three-quarter', (352, -450, 365), (0, 29, 8), 431, lens=54)
+left = camera('04 | Left three-quarter, lower', (-400, -475, 215), (0, 25, 16), 430, lens=52)
+detail = camera('05 | Foundation and walnut detail', (-135, -215, 200), (-66, 29, 6), 242)
+rear = camera('06 | Rear stainless baseplate and USB-C', (308, 490, 166), (1, 86, 21), 440, lens=43)
+front_edge = camera('07 | Wrist chamfer and stepped joint', (-240, -255, 104), (-91, -28, 11), 200, lens=66)
+case_profile = camera('08 | Low front and side chassis profile', (365, -420, 136), (-10, 58, 15), 440, lens=52)
+corner = camera('09 | Low rear corner reference', (295, 251, 78), (69, 108, 20), 440, lens=38)
+profile_rim = softbox('Chassis profile only | grazing strip', (335, -305, 53), (40, 48, 10), 4, .45, .09)
+profile_rim.hide_render = True
+profile_rim.hide_viewport = True
+scene.render.engine = 'CYCLES'
+scene.cycles.samples = 36
+scene.cycles.use_denoising = True
+scene.render.image_settings.file_format = 'PNG'
+scene.render.resolution_percentage = 100
+scene.render.resolution_x = 1400
+scene.render.resolution_y = 950
+scene.view_settings.view_transform = 'AgX'
+scene.view_settings.exposure = -2.85
+
+bpy.context.view_layer.update()
+for obj, expected in [(case, (355, 143, 40.56)), (body, (356, 68.5, 20))]:
+    axes = list(zip(*(vertex.co for vertex in obj.data.vertices)))
+    nominal = [(max(axis) - min(axis)) * 1000 for axis in axes]
+    finished = [number * 1000 for number in obj.dimensions]
+    assert all(abs(a - b) < .02 for a, b in zip(nominal, expected)), (obj.name, nominal, expected)
+    assert all(abs(a - b) < .7 for a, b in zip(finished, expected)), (obj.name, finished, expected)
+    print(f'Dimensions verified for {obj.name}: nominal {nominal}; rounded {finished}', flush=True)
+
+bpy.ops.object.select_all(action='DESELECT')
+scene.camera = hero
+for screen in bpy.data.screens:
+    for area in screen.areas:
+        if area.type == 'VIEW_3D':
+            area.spaces.active.region_3d.view_perspective = 'CAMERA'
+scene.render.filepath = '//Keycult_No2_Render.png'
+bpy.context.preferences.filepaths.save_version = 0
+bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'Keycult_No2_TKL_Reviderad.blend'))
+
+for cam, name, height in [
+    (case_profile, 'Keycult_No2_TKL_Chassiprofil.png', 890),
+    (side, 'Keycult_No2_TKL_Sidoprofil.png', 500),
+    (hero, 'Keycult_No2_TKL_Snedvy.png', 950),
+    (rear, 'Keycult_No2_TKL_Baksida.png', 900),
+    (corner, 'Keycult_No2_TKL_Bakhorn_Svart_Rostfritt.png', 840),
+    (top, 'Keycult_No2_TKL_Ovanifran.png', 915),
+    (left, 'Keycult_No2_TKL_Snedvy_Vanster.png', 950),
+    (detail, 'Keycult_No2_TKL_Detalj.png', 900),
+    (front_edge, 'Keycult_No2_TKL_Framfas.png', 850),
+]:
+    scene.camera = cam
+    profile_light.hide_render = cam not in (side, corner)
+    rear_light.hide_render = cam not in (rear, corner)
+    front_light.hide_render = cam != front_edge
+    profile_rim.hide_render = cam != case_profile
+    for part in rest_parts:
+        part.hide_render = cam == case_profile
+    scene.render.resolution_y = height
+    scene.render.filepath = str(OUT / name)
+    bpy.ops.render.render(write_still=True)
