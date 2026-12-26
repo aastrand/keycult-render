@@ -24,6 +24,9 @@ REST_ANGLE = 8.0
 BAR_DEPTH = 23.0
 GAP = 2.0
 UNIT = 19.05
+MAT_WIDTH = 965.2
+MAT_DEPTH = 400.05
+MAT_THICKNESS = 3.5
 
 # Lower front and rear profiles also define how the stainless insert wraps under
 # the rear wall. The side profile starts at a fixed distance below the deck, so
@@ -40,6 +43,7 @@ LOWER_CASE_PROFILE = [
 ]
 SIDE_BEVEL_INSETS = [4.85, 4.60, 3.96, 2.77, 1.39, .44, .07, 0]
 SIDE_UPPER_WALL = 15.0
+FRONT_BEVEL_RISE = 10.4
 
 
 def metres(point):
@@ -95,6 +99,11 @@ def wedge(name, x0, x1, y0, y1, base, front, rear, mat=None):
 
 def level_box(name, x0, x1, y0, y1, lower, upper, mat=None):
     return wedge(name, x0, x1, y0, y1, lower, upper, upper, mat)
+
+
+def flat_prism(name, profile, lower, upper, mat=None):
+    return solid(name, [(x, y, lower) for x, y in profile],
+                 [(x, y, upper) for x, y in profile], mat)
 
 
 def outline(x0, x1, y0, y1, radius, seam=None, steps=7):
@@ -159,7 +168,8 @@ def keyboard_case(mat):
             side_weight = min(1.0, max(0.0, side_weight))
             side_weight = side_weight**2 * (3 - 2*side_weight)
             side_height = CASE_FRONT + (CASE_REAR-CASE_FRONT)*y/KEYBOARD_DEPTH - SIDE_UPPER_WALL
-            z = FEET + height + side_weight * (side_height*rise_fraction-height)
+            face_height = FRONT_BEVEL_RISE if y < KEYBOARD_DEPTH/2 else LOWER_CASE_PROFILE[-1][0]
+            z = FEET + rise_fraction * (face_height + side_weight * (side_height-face_height))
             x -= math.copysign(side_weight * (side_inset-side), x)
             ring.append((x, y, z))
         rings.append(ring)
@@ -259,6 +269,38 @@ def union(obj, addition):
     bpy.data.objects.remove(addition, do_unlink=True)
 
 
+def engrave_key(insert, surface_z):
+    center_y = 77.0
+
+    def disc(x, y, radius):
+        angles = [2*math.pi*step/40 for step in range(40)]
+        return [(x+radius*math.cos(angle), center_y+y+radius*math.sin(angle)) for angle in angles]
+
+    def cutter(profile):
+        return flat_prism('Key engraving tool', profile, surface_z-.55, surface_z+.16)
+
+    lobes = ((-2.85, -4.35), (2.85, -4.35), (0, -8.65))
+    mark = cutter(outline(-1.07, 1.07, center_y-7.5, center_y+12.1, .48))
+    for x, y in lobes:
+        union(mark, cutter(disc(x, y, 3.8)))
+    for x0, x1, y0, y1 in [
+        (-3.35, 3.35, .15, 2.25),
+        (-4.65, 4.65, 7.7, 9.55),
+        (-4.65, -2.75, 5.4, 12.35),
+        (2.75, 4.65, 5.4, 12.35),
+    ]:
+        union(mark, cutter(outline(x0, x1, center_y+y0, center_y+y1, .48)))
+    for x, y in lobes:
+        subtract(mark, flat_prism('Key engraving hole tool', disc(x, y, 1.65),
+                                  surface_z-.65, surface_z+.26))
+    subtract(insert, mark)
+    insert.data.materials.append(material('Baseplate | shallow key engraving', (.53, .54, .56), .23, 1.0))
+    for face in insert.data.polygons:
+        if abs(face.center.x) < .010 and abs(face.center.y-center_y/1000) < .016:
+            if abs(face.center.z*1000 - (surface_z+.16)) < .015:
+                face.material_index = len(insert.data.materials)-1
+
+
 def grain(mat):
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     shader = nodes.get('Principled BSDF')
@@ -310,8 +352,8 @@ def grain(mat):
 def wool_texture(mat):
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     shader = nodes.get('Principled BSDF')
-    shader.inputs['Sheen Weight'].default_value = .20
-    shader.inputs['Sheen Tint'].default_value = (.20, .21, .22, 1)
+    shader.inputs['Sheen Weight'].default_value = .24
+    shader.inputs['Sheen Tint'].default_value = (.24, .24, .23, 1)
     shader.inputs['Sheen Roughness'].default_value = .85
     shader.inputs['Specular IOR Level'].default_value = .085
     coords = nodes.new('ShaderNodeTexCoord')
@@ -320,21 +362,22 @@ def wool_texture(mat):
     fine.inputs['Detail'].default_value = 2.0
     links.new(coords.outputs['Object'], fine.inputs['Vector'])
     flecks = nodes.new('ShaderNodeTexNoise')
-    flecks.inputs['Scale'].default_value = 1800
+    flecks.inputs['Scale'].default_value = 1450
     flecks.inputs['Detail'].default_value = 2.2
     links.new(coords.outputs['Object'], flecks.inputs['Vector'])
     ramp_node = nodes.new('ShaderNodeValToRGB')
     ramp = ramp_node.color_ramp
-    ramp.elements[0].position = .25
-    ramp.elements[0].color = (.0028,.0031,.0036,1)
-    ramp.elements[1].position = .82
-    ramp.elements[1].color = (.026,.028,.031,1)
-    ramp.elements.new(.57).color = (.0085,.0094,.0108,1)
+    ramp.elements[0].position = .27
+    ramp.elements[0].color = (.013, .013, .0127, 1)
+    ramp.elements[1].position = .79
+    ramp.elements[1].color = (.123, .122, .119, 1)
+    ramp.elements.new(.47).color = (.033, .033, .032, 1)
+    ramp.elements.new(.62).color = (.062, .062, .060, 1)
     links.new(flecks.outputs['Fac'], ramp_node.inputs[0])
     links.new(ramp_node.outputs[0], shader.inputs['Base Color'])
     bump = nodes.new('ShaderNodeBump')
-    bump.inputs['Strength'].default_value = .26
-    bump.inputs['Distance'].default_value = .00019
+    bump.inputs['Strength'].default_value = .23
+    bump.inputs['Distance'].default_value = .00012
     links.new(fine.outputs['Fac'], bump.inputs['Height'])
     links.new(bump.outputs[0], shader.inputs['Normal'])
 
@@ -386,7 +429,7 @@ bpy.data.texts.new('Adwaita font license').write((ROOT / 'assets' / 'Adwaita-LIC
 wood = material('Walnut | provisional grain', (0.15, 0.062, 0.026), 0.44)
 grain(wood)
 black_bar = material('Bar | satin black anodized aluminum', (0.012, 0.015, 0.018), 0.46, 0.72)
-wool = material('Deskmat | charcoal wool preview', (0.009, 0.0105, 0.014), 0.94)
+wool = material('Deskmat | anthracite melange merino felt', (.037, .037, .036), .94)
 wool_texture(wool)
 table = material('Backdrop | neutral graphite', (0.046, 0.049, 0.055), 0.86)
 
@@ -396,6 +439,7 @@ case['Rear height without feet (mm)'] = CASE_REAR
 case['Additional feet (mm)'] = FEET
 case['Typing angle (degrees)'] = TYPING_ANGLE
 case['Upper side wall above taper (mm, inferred)'] = SIDE_UPPER_WALL
+case['Front roundover rise (mm, inferred)'] = FRONT_BEVEL_RISE
 field_left = -174
 nav_left = field_left + 15.25 * UNIT
 main_right = field_left + 15 * UNIT
@@ -431,28 +475,29 @@ insert_mat = material('Baseplate | mirror-polished stainless steel', (.64, .65, 
 insert = rear_reveal('No. 2 TKL | stainless steel baseplate', rear_half_width-.17,
                      FEET+.015, rear_join_z-.14, rear_top_radius-.13,
                      138.9, KEYBOARD_DEPTH-rear_setback, insert_mat)
-floor_shape = outline(-171.25, 171.25, 12.5, 142.1, 3.25)
-floor_pocket = solid('Baseplate underside pocket tool',
-                     [(x, y, FEET-3.0) for x, y in floor_shape],
-                     [(x, y, FEET+1.50) for x, y in floor_shape])
+floor_shape = outline(-171.25, 171.25, 8.75, 142.1, 3.25)
+floor_pocket = flat_prism('Baseplate underside pocket tool', floor_shape, FEET-3.0, FEET+1.50)
 subtract(case, floor_pocket)
-plate_shape = outline(-171.04, 171.04, 12.75, 141.86, 3.2)
-plate_floor = solid('Stainless underside',
-                    [(x, y, FEET+.25) for x, y in plate_shape],
-                    [(x, y, FEET+1.37) for x, y in plate_shape], insert_mat)
+plate_shape = outline(-171.04, 171.04, 9.0, 141.86, 3.2)
+plate_surface_z = FEET+.07
+plate_floor = flat_prism('Stainless underside', plate_shape, plate_surface_z, FEET+1.37, insert_mat)
 union(insert, plate_floor)
+# A narrow machined land runs along the front long edge of the stainless face.
+land = [(-175, 8.0), (175, 8.0), (175, 14.6), (-175, 14.6)]
+land_tool = solid('Underside edge land tool',
+                  [(x, y, plate_surface_z-.8) for x, y in land],
+                  [(x, y, plate_surface_z+(.58 if y == 8.0 else .03)) for x, y in land])
+subtract(insert, land_tool)
+engrave_key(insert, plate_surface_z)
 
-for x0 in (-168.0, 144.0):
-    for y0 in (11.4, 134.0):
+for x0 in (-169.25, 145.25):
+    for y0 in (8.05, 136.5):
         x1, y1 = x0+24.0, y0+5.0
         seat = outline(x0, x1, y0, y1, 1.25)
         for component in (case, insert):
-            subtract(component, solid('Silicone foot seat tool',
-                                      [(x, y, -1) for x, y in seat],
-                                      [(x, y, FEET+.78) for x, y in seat]))
+            subtract(component, flat_prism('Silicone foot seat tool', seat, -1, FEET+.78))
         pad = outline(x0+.26, x1-.26, y0+.26, y1-.26, 1.0)
-        foot = solid('Silicone foot', [(x, y, 0) for x, y in pad],
-                     [(x, y, FEET+.72) for x, y in pad], rubber)
+        foot = flat_prism('Silicone foot', pad, 0, FEET+.72, rubber)
         bevel(foot, .28)
 
 for component in (case, insert):
@@ -472,9 +517,11 @@ bevel(connector, .1, 3)
 level_box('USB-C | internal tongue', rear_x-3.07, rear_x+3.07, 137.38, 138.69,
           rear_join_z-.26, rear_join_z+.25, port_shadow)
 for face in case.data.polygons:
-    # Blend the small machining sections along the outer side wall. Keep the
-    # deck, rear face and switch openings flat.
-    if abs(face.center.x) > .172 and face.center.x * face.normal.x > .085 and abs(face.normal.z) < .96:
+    # Blend the outer front and side roundovers. Keep the deck, rear face and
+    # switch openings flat.
+    outer_side = abs(face.center.x) > .172 and face.center.x * face.normal.x > .085
+    front_wall = face.center.y < .004 and face.normal.y < -.45
+    if (outer_side or front_wall) and abs(face.normal.z) < .96:
         face.use_smooth = True
 bevel(case, .16, 4)
 case_top = lambda y: FEET + CASE_FRONT + (CASE_REAR - CASE_FRONT) * y / KEYBOARD_DEPTH
@@ -680,17 +727,21 @@ body['Full support depth (mm)'] = REST_DEPTH
 body['Rear height (mm)'] = REST_REAR
 body['Tilt (degrees)'] = REST_ANGLE
 
-deskmat = level_box('Dark grey Merino felt | 3 mm', -780, 780, -650, 760, -3, 0, wool)
-bevel(deskmat, .65)
-scene['Deskmat reference'] = 'Grovemade Dark Grey 3 mm merino felt; procedural texture.'
+mat_center_y = (KEYBOARD_DEPTH+rest_y0)/2
+mat_shape = outline(-MAT_WIDTH/2, MAT_WIDTH/2, mat_center_y-MAT_DEPTH/2,
+                    mat_center_y+MAT_DEPTH/2, 9)
+deskmat = flat_prism('Anthracite melange Merino felt | Medium Plus', mat_shape,
+                     -MAT_THICKNESS, 0, wool)
+bevel(deskmat, .42)
+scene['Deskmat reference'] = 'Melange finish from the supplied anthracite photo. Medium Plus dimensions from Grovemade: 38 × 15.75 in, 3.5 mm thick.'
 scene['Edge geometry'] = 'The side taper starts about 15 mm below the sloped deck and rolls in more strongly near the underside. The rear baseplate reveal has its own lower seam. Estimated visually from the supplied Raw photos.'
 scene['Raw profile reference'] = 'https://keycult.com/products/no-2-tkl-raw-edition'
 scene['Rear reference'] = 'https://keycult.com/pages/no-2-build-log and Keycult No. 2/TKL Rev. 2 Matte Black & Blue Waves product photos.'
 scene['Rear revisions'] = 'The baseplate follows the lower rear contour, with radiused upper ends and a chassis rim around the corners. The USB-C counterbore crosses the join. Dimensions are inferred visually.'
-scene['Underside'] = 'Continuous smooth stainless insert recessed into the aluminum, with a wider front lip and four rounded foot seats. Form inferred from the supplied underside photos.'
+scene['Underside'] = 'Nearly flush polished stainless insert, with a front edge land, four rounded corner foot seats and a shallow engraved key. Form based on the supplied underside photos and published polished stainless photographs.'
 scene['Stainless steel finish reference'] = 'https://geon.works/products/keycult-no-2-tkl-bottom'
 scene['Lighting'] = 'Directional broad key, low fill and edge light; dark charcoal wool.'
-backdrop = level_box('Studio backdrop', -1500, 1500, -1500, 1500, -30, -3.1, table)
+level_box('Studio backdrop', -1500, 1500, -1500, 1500, -30, -MAT_THICKNESS-.1, table)
 
 scene.world.use_nodes = True
 background = scene.world.node_tree.nodes.get('Background')
@@ -716,7 +767,7 @@ def softbox(name, xyz, target, watts, width, depth):
 
 softbox('Key | soft directional light', (-270, -140, 320), (0, 20, 0), 21, .33, .24)
 softbox('Fill | low neutral bounce', (300, 30, 275), (0, 25, 18), 4, .44, .40)
-softbox('Rim | soft edge light', (60, 310, 235), (0, 50, 25), 7, .37, .13)
+rim_light = softbox('Rim | soft edge light', (60, 310, 235), (0, 50, 25), 7, .37, .13)
 softbox('Low grazing light for wool and edge breaks', (385, -100, 145), (0, 0, 12), 1.4, .22, .10)
 profile_light = softbox('Side profile only | broad fill', (520, -22, 85), (0, 36, 20), 11, .38, .20)
 profile_light.hide_render = True
@@ -727,13 +778,9 @@ rear_light.hide_viewport = True
 front_light = softbox('Wrist chamfer only | grazing strip', (-160, -295, 148), (-75, -68, 13), 5, .34, .065)
 front_light.hide_render = True
 front_light.hide_viewport = True
-under_lights = [
-    softbox('Underside only | stainless reflection', (-155, 248, -314), (-33, 75, 0), 13, .34, .29),
-    softbox('Underside only | perimeter fill', (175, -148, -161), (33, 68, 0), 8, .48, .24),
-]
-for light in under_lights:
-    light.hide_render = True
-    light.hide_viewport = True
+under_fill = softbox('Underside only | narrow edge fill', (235, 119, 310), (33, 68, 18), 4, .31, .12)
+under_fill.hide_render = True
+under_fill.hide_viewport = True
 
 
 def camera(name, xyz, target, scale, rotation=None, lens=None):
@@ -761,9 +808,11 @@ left = camera('04 | Left three-quarter, lower', (-400, -475, 215), (0, 25, 16), 
 detail = camera('05 | Foundation and walnut detail', (-135, -215, 200), (-66, 29, 6), 242)
 rear = camera('06 | Rear stainless baseplate and USB-C', (308, 490, 166), (1, 86, 21), 440, lens=43)
 front_edge = camera('07 | Wrist chamfer and stepped joint', (-240, -255, 104), (-91, -28, 11), 200, lens=66)
-case_profile = camera('08 | Low front and side chassis profile', (365, -420, 136), (-10, 58, 15), 440, lens=52)
+case_profile = camera('08 | Low front and side chassis profile', (300, -470, 105), (0, 55, 18), 440, lens=46)
 corner = camera('09 | Low rear corner reference', (295, 251, 78), (69, 108, 20), 440, lens=38)
 underside = camera('10 | Recessed stainless underside', (64, -137, -385), (0, 68, 3), 465)
+full_mat = camera('11 | Full desk mat and keyboard', (0, mat_center_y, 950),
+                  (0, mat_center_y, 0), 1045, (0, 0, 0))
 profile_rim = softbox('Chassis profile only | grazing strip', (335, -305, 53), (40, 48, 10), 4, .45, .09)
 profile_rim.hide_render = True
 profile_rim.hide_viewport = True
@@ -778,7 +827,8 @@ scene.view_settings.view_transform = 'AgX'
 scene.view_settings.exposure = -2.85
 
 bpy.context.view_layer.update()
-for obj, expected in [(case, (355, 143, 40.56)), (body, (356, 68.5, 20))]:
+for obj, expected in [(case, (355, 143, 40.56)), (body, (356, 68.5, 20)),
+                      (deskmat, (MAT_WIDTH, MAT_DEPTH, MAT_THICKNESS))]:
     axes = list(zip(*(vertex.co for vertex in obj.data.vertices)))
     nominal = [(max(axis) - min(axis)) * 1000 for axis in axes]
     finished = [number * 1000 for number in obj.dimensions]
@@ -797,7 +847,7 @@ bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'Keycult_No2_TKL_Reviderad.blend'))
 
 for cam, name, height in [
-    (underside, 'Keycult_No2_TKL_Undersida.png', 820),
+    (full_mat, 'Keycult_No2_TKL_Deskmat.png', 720),
     (case_profile, 'Keycult_No2_TKL_Chassiprofil.png', 890),
     (side, 'Keycult_No2_TKL_Sidoprofil.png', 500),
     (hero, 'Keycult_No2_TKL_Snedvy.png', 950),
@@ -813,11 +863,30 @@ for cam, name, height in [
     rear_light.hide_render = cam not in (rear, corner)
     front_light.hide_render = cam != front_edge
     profile_rim.hide_render = cam != case_profile
-    deskmat.hide_render = backdrop.hide_render = cam == underside
-    for light in under_lights:
-        light.hide_render = cam != underside
     for part in rest_parts:
-        part.hide_render = cam in (case_profile, underside)
+        part.hide_render = cam == case_profile
     scene.render.resolution_y = height
     scene.render.filepath = str(OUT / name)
     bpy.ops.render.render(write_still=True)
+
+# Flip the assembled keyboard onto its keycaps to match the underside photos.
+keyboard_contact.rotation_euler.x = math.pi - math.atan2(CASE_REAR-CASE_FRONT, KEYBOARD_DEPTH)
+keyboard_contact.location = metres((0, KEYBOARD_DEPTH, 0))
+bpy.context.view_layer.update()
+footprint_z = min((obj.matrix_world @ Vector(vertex)).z
+                  for obj in keyboard_contact.children_recursive if obj.type == 'MESH'
+                  for vertex in obj.bound_box)
+keyboard_contact.location.z = -.0005 - footprint_z
+for part in rest_parts:
+    part.hide_render = True
+front_light.hide_render = True
+under_fill.hide_render = False
+# Keep the large softbox reflection below white so the cut edges of the key read.
+rim_light.data.energy *= .18
+under_fill.data.energy *= .45
+underside.location = metres((164, -258, 435))
+point_at(underside, (0, 70, 28))
+scene.camera = underside
+scene.render.resolution_y = 870
+scene.render.filepath = str(OUT / 'Keycult_No2_TKL_Undersida.png')
+bpy.ops.render.render(write_still=True)
