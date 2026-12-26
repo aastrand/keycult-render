@@ -937,7 +937,7 @@ mark_y = rest_y0+12.3
 rest_slope = math.tan(math.radians(REST_ANGLE))
 for vertex in mark.data.vertices:
     x, y, z = (axis*1000 for axis in vertex.co)
-    y = mark_y-.35*y
+    y = mark_y-.40*y
     surface_z = REST_REAR-(rest_y1-2.65-y)*rest_slope
     vertex.co = metres((mark_x-.35*x, y, surface_z+.4*z))
 mark.data.update()
