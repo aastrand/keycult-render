@@ -12,7 +12,7 @@ Run from this directory. The script writes `output/Keycult_No2_TKL_Reviderad.ble
 
 The optional keycap variants each write a separate Blender file. Noire uses Swedish ISO with the International kit, black caps throughout, a black arch novelty on Esc, and the three 1.25u novelties on the left modifiers. It renders all twelve Foundation camera views. Dualshot 2 uses Standard and International for Swedish ISO, colored arrows from Accent, and the 1.25u Start and Select caps from Novelty. It renders the three-quarter and overhead views. Colors and sculpted legends are visual approximations.
 
-For the Noire deskmat comparison, run either command below. Each writes one overhead and one three-quarter render with the full 900 × 400 × 4 mm mat visible. The stitched corner radius is estimated from the product images.
+For the Noire deskmat comparison, run either command below. Each writes an overhead and a three-quarter view of the full 900 × 400 × 4 mm mat, plus a closer three-quarter view of the build. The stitched corner radius is estimated from the product images.
 
 ```bash
 blender -b -t 10 --python-exit-code 1 --python build_scene.py -- --keycaps noire --deskmat diffraction

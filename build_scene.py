@@ -1183,7 +1183,13 @@ if deskmat_style != 'wool':
     mat_angle.data.shift_y = -.065
     mat_top = camera('Deskmat comparison | overhead', (0, mat_center_y, 950),
                      (0, mat_center_y, 0), 980, (0, 0, 0))
-    views = [(mat_angle, f'{name}_Snedvy.png', 830), (mat_top, f'{name}_Ovanifran.png', 700)]
+    mat_close = camera('Deskmat comparison | close right three-quarter', (365, -430, 345),
+                       (38, 24, 12), 460, lens=51)
+    views = [
+        (mat_angle, f'{name}_Snedvy.png', 830),
+        (mat_top, f'{name}_Ovanifran.png', 700),
+        (mat_close, f'{name}_Snedvy_Nara.png', 900),
+    ]
 elif keycap_kit == 'noire':
     project = 'Keycult_No2_TKL_GMK_Noire.blend'
     views = [(cam, name.replace('Keycult_No2_TKL_', noire_prefix, 1), height)
