@@ -6,7 +6,7 @@ Blender scene for an ISO WK Keycult No. 2 TKL with Foundation CYL R2 colors and 
 blender -b -t 10 --python-exit-code 1 --python build_scene.py
 ```
 
-Run from this directory. The script writes `output/Keycult_No2_TKL_Reviderad.blend` and nine renders to `output/`. The saved Blender scene is self-contained and opens with the three-quarter camera active. Camera `09 | Low rear corner reference` frames the black anodized aluminum and polished stainless chassis at the height of the supplied photos.
+Run from this directory. The script writes `output/Keycult_No2_TKL_Reviderad.blend` and ten renders to `output/`. The saved Blender scene is self-contained and opens with the three-quarter camera active. Camera `09 | Low rear corner reference` frames the black anodized aluminum and polished stainless chassis at the height of the supplied photos. The underside render shows the recessed stainless insert, wider front lip and four silicone feet.
 
 - Keycaps use Santiago Castelo's [Cherry-profile CAD](https://github.com/endeavoursc/cherry-mx-keycaps/tree/ac20c0fc4727bacf5cf266316c70ec2b9ac17c2e), with ISO Enter, barred home keys, and a convex 6.25u spacebar. The assigned GMK Foundation rows are R1/R1/R2/R3/R4/R4. The bundled FBX is licensed under MIT.
 - The Adwaita font is used for the rendered legends. Its license is beside the bundled font.

@@ -26,7 +26,8 @@ GAP = 2.0
 UNIT = 19.05
 
 # Lower front and rear profiles also define how the stainless insert wraps under
-# the rear wall. The long side bevel is taller and feathers into these profiles.
+# the rear wall. The side profile starts at a fixed distance below the deck, so
+# the upper wall follows the deck slope and the side taper deepens toward the rear.
 LOWER_CASE_PROFILE = [
     (0.0, 4.10, 3.80, 1.48, 1.12),
     (0.23, 3.79, 3.54, 1.21, 1.26),
@@ -37,9 +38,8 @@ LOWER_CASE_PROFILE = [
     (5.39, .09, .12, .02, 2.49),
     (5.95, 0, 0, 0, 2.56),
 ]
-SIDE_BEVEL_INSETS = [5.10, 4.93, 4.42, 3.60, 2.45, 1.28, .40, 0]
-SIDE_BEVEL_FRONT = 9.4
-SIDE_BEVEL_REAR = 12.4
+SIDE_BEVEL_INSETS = [4.85, 4.60, 3.96, 2.77, 1.39, .44, .07, 0]
+SIDE_UPPER_WALL = 15.0
 
 
 def metres(point):
@@ -154,11 +154,11 @@ def keyboard_case(mat):
         rise_fraction = height / LOWER_CASE_PROFILE[-1][0]
         ring = []
         for x, y in outline(-half+side, half-side, front, KEYBOARD_DEPTH-rear, radius):
-            # The side is fully bevelled at the side tangent and merges into
-            # the shorter front and rear profiles around each plan corner.
+            # Ease the side taper into the shorter front and rear profiles.
             side_weight = (abs(x) - (half-side-radius)) / radius
             side_weight = min(1.0, max(0.0, side_weight))
-            side_height = SIDE_BEVEL_FRONT + (SIDE_BEVEL_REAR-SIDE_BEVEL_FRONT)*y/KEYBOARD_DEPTH
+            side_weight = side_weight**2 * (3 - 2*side_weight)
+            side_height = CASE_FRONT + (CASE_REAR-CASE_FRONT)*y/KEYBOARD_DEPTH - SIDE_UPPER_WALL
             z = FEET + height + side_weight * (side_height*rise_fraction-height)
             x -= math.copysign(side_weight * (side_inset-side), x)
             ring.append((x, y, z))
@@ -347,7 +347,7 @@ scene.unit_settings.length_unit = 'MILLIMETERS'
 scene['Study status'] = 'ISO WK with Cherry-profile CAD and Foundation CYL R2 row assignment. Exterior case and finish approximated.'
 scene['Cherry profile geometry'] = 'Santiago Castelo, endeavoursc/cherry-mx-keycaps (MIT), FBX at ac20c0f.'
 bpy.data.texts.new('Cherry CAD license').write((ROOT / 'assets' / 'Cherry-MIT.txt').read_text())
-scene['Foot assumptions (mm)'] = 'Keyboard 1.75 mm free height, 1.15 mm into wool. Rest pads 0.9 mm free height, 0.4 mm into wool. R2 foot geometry unverified.'
+scene['Foot assumptions (mm)'] = 'Keyboard 1.75 mm free height, 1.15 mm into wool. Rest pads 0.9 mm free height, 0.4 mm into wool. Rounded foot seats and placement inferred from underside photos.'
 scene['Keyboard reference'] = 'https://resources.keycult.com/specs_no_2_tkl.html'
 scene['Wrist rest reference'] = 'https://novelkeys.com/products/keycult-wrist-rests-r2'
 scene['Wrist rest bar nominal depth (mm)'] = BAR_DEPTH
@@ -395,7 +395,7 @@ case['Front height without feet (mm)'] = CASE_FRONT
 case['Rear height without feet (mm)'] = CASE_REAR
 case['Additional feet (mm)'] = FEET
 case['Typing angle (degrees)'] = TYPING_ANGLE
-case['Side bevel rise from underside (mm, inferred)'] = [SIDE_BEVEL_FRONT, SIDE_BEVEL_REAR]
+case['Upper side wall above taper (mm, inferred)'] = SIDE_UPPER_WALL
 field_left = -174
 nav_left = field_left + 15.25 * UNIT
 main_right = field_left + 15 * UNIT
@@ -431,16 +431,29 @@ insert_mat = material('Baseplate | mirror-polished stainless steel', (.64, .65, 
 insert = rear_reveal('No. 2 TKL | stainless steel baseplate', rear_half_width-.17,
                      FEET+.015, rear_join_z-.14, rear_top_radius-.13,
                      138.9, KEYBOARD_DEPTH-rear_setback, insert_mat)
-floor_shape = outline(-171.25, 171.25, 4.1, 142.1, 3.25)
+floor_shape = outline(-171.25, 171.25, 12.5, 142.1, 3.25)
 floor_pocket = solid('Baseplate underside pocket tool',
                      [(x, y, FEET-3.0) for x, y in floor_shape],
                      [(x, y, FEET+1.50) for x, y in floor_shape])
 subtract(case, floor_pocket)
-plate_shape = outline(-171.04, 171.04, 4.31, 141.86, 3.2)
+plate_shape = outline(-171.04, 171.04, 12.75, 141.86, 3.2)
 plate_floor = solid('Stainless underside',
-                    [(x, y, FEET+.025) for x, y in plate_shape],
+                    [(x, y, FEET+.25) for x, y in plate_shape],
                     [(x, y, FEET+1.37) for x, y in plate_shape], insert_mat)
 union(insert, plate_floor)
+
+for x0 in (-168.0, 144.0):
+    for y0 in (11.4, 134.0):
+        x1, y1 = x0+24.0, y0+5.0
+        seat = outline(x0, x1, y0, y1, 1.25)
+        for component in (case, insert):
+            subtract(component, solid('Silicone foot seat tool',
+                                      [(x, y, -1) for x, y in seat],
+                                      [(x, y, FEET+.78) for x, y in seat]))
+        pad = outline(x0+.26, x1-.26, y0+.26, y1-.26, 1.0)
+        foot = solid('Silicone foot', [(x, y, 0) for x, y in pad],
+                     [(x, y, FEET+.72) for x, y in pad], rubber)
+        bevel(foot, .28)
 
 for component in (case, insert):
     bore = xz_prism('USB-C counterbore tool', rear_x-6.25, rear_x+6.25,
@@ -458,15 +471,16 @@ subtract(connector, xz_prism('USB-C | socket opening tool', rear_x-4.03, rear_x+
 bevel(connector, .1, 3)
 level_box('USB-C | internal tongue', rear_x-3.07, rear_x+3.07, 137.38, 138.69,
           rear_join_z-.26, rear_join_z+.25, port_shadow)
+for face in case.data.polygons:
+    # Blend the small machining sections along the outer side wall. Keep the
+    # deck, rear face and switch openings flat.
+    if abs(face.center.x) > .172 and face.center.x * face.normal.x > .085 and abs(face.normal.z) < .96:
+        face.use_smooth = True
 bevel(case, .16, 4)
 case_top = lambda y: FEET + CASE_FRONT + (CASE_REAR - CASE_FRONT) * y / KEYBOARD_DEPTH
 for i, (x0, x1, y0, y1) in enumerate(openings, 1):
     floor = wedge(f'Switch bed {i}', x0 + .05, x1 - .05, y0 + .05, y1 - .05,
                   8, case_top(y0) - 3.5, case_top(y1) - 3.5, plate)
-for x0, y0 in [(-155, 12), (132, 12), (-155, 119), (132, 119)]:
-    foot = level_box('Silicone foot', x0, x0 + 23, y0, y0 + 11, 0, FEET + .08, rubber)
-    bevel(foot, .42)
-
 typing_slope = math.tan(math.radians(TYPING_ANGLE))
 source_path = ROOT / 'assets' / 'cherry-keycaps.fbx'
 existing_objects = set(bpy.data.objects)
@@ -669,13 +683,14 @@ body['Tilt (degrees)'] = REST_ANGLE
 deskmat = level_box('Dark grey Merino felt | 3 mm', -780, 780, -650, 760, -3, 0, wool)
 bevel(deskmat, .65)
 scene['Deskmat reference'] = 'Grovemade Dark Grey 3 mm merino felt; procedural texture.'
-scene['Edge geometry'] = 'The side bevel rises 9.4 to 12.4 mm along the depth and merges into shallower front and rear profiles. Estimated from the supplied case photographs.'
+scene['Edge geometry'] = 'The side taper starts about 15 mm below the sloped deck and rolls in more strongly near the underside. The rear baseplate reveal has its own lower seam. Estimated visually from the supplied Raw photos.'
 scene['Raw profile reference'] = 'https://keycult.com/products/no-2-tkl-raw-edition'
 scene['Rear reference'] = 'https://keycult.com/pages/no-2-build-log and Keycult No. 2/TKL Rev. 2 Matte Black & Blue Waves product photos.'
 scene['Rear revisions'] = 'The baseplate follows the lower rear contour, with radiused upper ends and a chassis rim around the corners. The USB-C counterbore crosses the join. Dimensions are inferred visually.'
+scene['Underside'] = 'Continuous smooth stainless insert recessed into the aluminum, with a wider front lip and four rounded foot seats. Form inferred from the supplied underside photos.'
 scene['Stainless steel finish reference'] = 'https://geon.works/products/keycult-no-2-tkl-bottom'
 scene['Lighting'] = 'Directional broad key, low fill and edge light; dark charcoal wool.'
-level_box('Studio backdrop', -1500, 1500, -1500, 1500, -30, -3.1, table)
+backdrop = level_box('Studio backdrop', -1500, 1500, -1500, 1500, -30, -3.1, table)
 
 scene.world.use_nodes = True
 background = scene.world.node_tree.nodes.get('Background')
@@ -712,6 +727,13 @@ rear_light.hide_viewport = True
 front_light = softbox('Wrist chamfer only | grazing strip', (-160, -295, 148), (-75, -68, 13), 5, .34, .065)
 front_light.hide_render = True
 front_light.hide_viewport = True
+under_lights = [
+    softbox('Underside only | stainless reflection', (-155, 248, -314), (-33, 75, 0), 13, .34, .29),
+    softbox('Underside only | perimeter fill', (175, -148, -161), (33, 68, 0), 8, .48, .24),
+]
+for light in under_lights:
+    light.hide_render = True
+    light.hide_viewport = True
 
 
 def camera(name, xyz, target, scale, rotation=None, lens=None):
@@ -741,6 +763,7 @@ rear = camera('06 | Rear stainless baseplate and USB-C', (308, 490, 166), (1, 86
 front_edge = camera('07 | Wrist chamfer and stepped joint', (-240, -255, 104), (-91, -28, 11), 200, lens=66)
 case_profile = camera('08 | Low front and side chassis profile', (365, -420, 136), (-10, 58, 15), 440, lens=52)
 corner = camera('09 | Low rear corner reference', (295, 251, 78), (69, 108, 20), 440, lens=38)
+underside = camera('10 | Recessed stainless underside', (64, -137, -385), (0, 68, 3), 465)
 profile_rim = softbox('Chassis profile only | grazing strip', (335, -305, 53), (40, 48, 10), 4, .45, .09)
 profile_rim.hide_render = True
 profile_rim.hide_viewport = True
@@ -774,6 +797,7 @@ bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'Keycult_No2_TKL_Reviderad.blend'))
 
 for cam, name, height in [
+    (underside, 'Keycult_No2_TKL_Undersida.png', 820),
     (case_profile, 'Keycult_No2_TKL_Chassiprofil.png', 890),
     (side, 'Keycult_No2_TKL_Sidoprofil.png', 500),
     (hero, 'Keycult_No2_TKL_Snedvy.png', 950),
@@ -789,8 +813,11 @@ for cam, name, height in [
     rear_light.hide_render = cam not in (rear, corner)
     front_light.hide_render = cam != front_edge
     profile_rim.hide_render = cam != case_profile
+    deskmat.hide_render = backdrop.hide_render = cam == underside
+    for light in under_lights:
+        light.hide_render = cam != underside
     for part in rest_parts:
-        part.hide_render = cam == case_profile
+        part.hide_render = cam in (case_profile, underside)
     scene.render.resolution_y = height
     scene.render.filepath = str(OUT / name)
     bpy.ops.render.render(write_still=True)
