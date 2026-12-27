@@ -35,11 +35,15 @@ MAT_CORK = .8
 parser = argparse.ArgumentParser(description='Build and render the Keycult TKL study.')
 parser.add_argument('--keycaps', choices=('foundation', 'noire', 'dualshot2'), default='foundation')
 parser.add_argument('--deskmat', choices=('wool', 'diffraction', 'disintegration'), default='wool')
+parser.add_argument('--noire-ivory-accents', action='store_true',
+                    help='Render the Noire deskmat close-up with ivory Esc and arrow caps.')
 options = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 keycap_kit = options.keycaps
 deskmat_style = options.deskmat
 if deskmat_style != 'wool' and keycap_kit != 'noire':
     parser.error('Diffraction and Disintegration require --keycaps noire')
+if options.noire_ivory_accents and deskmat_style == 'wool':
+    parser.error('--noire-ivory-accents requires a Noire deskmat')
 
 # The side taper deepens toward the rear. The lower rear wall has its own
 # continuous slope across both the aluminum and the stainless steel.
@@ -570,6 +574,8 @@ ink_on_dark = cap_color('CP-style cream legends', (239, 230, 207), 0.55, 0.07)
 if keycap_kit == 'noire':
     noire_black = cap_color('CR-style black ABS', (23, 23, 24), .50, .14)
     noire_cream = cap_color('muted warm legends', (211, 202, 184), .50, .14)
+    if options.noire_ivory_accents:
+        noire_ivory = cap_color('Noire | warm ivory accent ABS', (229, 222, 204), .50, .14)
 elif keycap_kit == 'dualshot2':
     dual_gray = cap_color('console gray', (121, 124, 128))
     dual_ink = cap_color('dark legends', (24, 25, 27), .55, .07)
@@ -583,6 +589,8 @@ elif keycap_kit == 'dualshot2':
 
 def cap_style(label, foundation_mat):
     if keycap_kit == 'noire':
+        if options.noire_ivory_accents and label in ('Esc', '←', '↓', '→', '↑'):
+            return noire_ivory, noire_black
         return noire_black, noire_cream
     if keycap_kit == 'dualshot2':
         arrows = {'←': 'yellow', '↑': 'red', '↓': 'teal', '→': 'blue'}
@@ -813,6 +821,34 @@ def noire_esc_mark(cap, surface, ink):
     place_legend(cap, surface, 'Noire arch and dot', mesh)
 
 
+def noire_disintegration_esc(cap, surface, ink):
+    vertices = []
+    faces = []
+    # Quarter circles on the black R1 key in the Noire R2 TKL kit.
+    corners = (
+        ('SW', 'NW', 'SW'),
+        ('NE', 'NE', 'NW'),
+        ('SE', 'NE', 'SE'),
+    )
+    starts = {'SW': 0, 'SE': 1, 'NE': 2, 'NW': 3}
+    radius = 3.14
+    pitch = 3.50
+    for row, pattern in enumerate(corners):
+        for column, corner in enumerate(pattern):
+            x = (column-1)*pitch + (radius/2 if 'E' in corner else -radius/2)
+            y = (1-row)*pitch + (radius/2 if 'N' in corner else -radius/2)
+            start = len(vertices)
+            vertices.append(metres((x, y, 0)))
+            for step in range(13):
+                angle = (starts[corner] + step/12)*math.pi/2
+                vertices.append(metres((x+radius*math.cos(angle), y+radius*math.sin(angle), 0)))
+            faces.append(tuple(range(start, len(vertices))))
+    mesh = bpy.data.meshes.new('Noire | quarter-circle novelty')
+    mesh.from_pydata(vertices, [], faces)
+    mesh.materials.append(ink)
+    place_legend(cap, surface, 'Noire quarter-circle grid', mesh)
+
+
 def noire_modifier_mark(cap, surface, ink, label):
     vertices = []
     faces = []
@@ -891,7 +927,10 @@ def key(label, x, y, units, row, mat):
         template = f'R{profile}_{units:g}u'
     obj, surface, width = cap_object(label, template, x, y, mat)
     if keycap_kit == 'noire' and label == 'Esc':
-        noire_esc_mark(obj, surface, ink)
+        if deskmat_style == 'disintegration':
+            noire_disintegration_esc(obj, surface, ink)
+        else:
+            noire_esc_mark(obj, surface, ink)
         return
     if keycap_kit == 'noire' and x < 0 and row == 5 and label in ('Control', 'Super', 'Alt'):
         noire_modifier_mark(obj, surface, ink, label)
@@ -1190,6 +1229,8 @@ if deskmat_style != 'wool':
         (mat_top, f'{name}_Ovanifran.png', 700),
         (mat_close, f'{name}_Snedvy_Nara.png', 900),
     ]
+    if options.noire_ivory_accents:
+        views = [(mat_close, f'{name}_VitaAccenter_Snedvy_Nara.png', 900)]
 elif keycap_kit == 'noire':
     project = 'Keycult_No2_TKL_GMK_Noire.blend'
     views = [(cam, name.replace('Keycult_No2_TKL_', noire_prefix, 1), height)

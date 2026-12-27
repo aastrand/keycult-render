@@ -19,7 +19,9 @@ blender -b -t 10 --python-exit-code 1 --python build_scene.py -- --keycaps noire
 blender -b -t 10 --python-exit-code 1 --python build_scene.py -- --keycaps noire --deskmat disintegration
 ```
 
-The Noire mat artwork is by apiarykeyboards. The print masks come from the [Oblotzky Industries product images](https://oblotzky.industries/products/gmk-cyl-noire). The material and edge reference is the [NovelKeys product photography](https://novelkeys.com/products/noire-deskpad).
+The Noire mat artwork is by apiarykeyboards. The print masks come from the [Oblotzky Industries product images](https://oblotzky.industries/products/gmk-cyl-noire). The material and edge reference is the [NovelKeys product photography](https://novelkeys.com/products/noire-deskpad). The Esc novelty follows the mat design, using the arch and dot for Diffraction and the quarter-circle grid for Disintegration, both based on the [Noire R2 TKL kit](https://oblotzky.industries/products/gmk-cyl-noire-r2).
+
+Add `--noire-ivory-accents` to either command for a close-up with the matched ivory Esc novelty and four ivory arrow keys.
 
 - Keycaps use Santiago Castelo's [Cherry-profile CAD](https://github.com/endeavoursc/cherry-mx-keycaps/tree/ac20c0fc4727bacf5cf266316c70ec2b9ac17c2e), with ISO Enter, barred home keys, and a convex 6.25u spacebar. The assigned GMK Foundation rows are R1/R1/R2/R3/R4/R4. The bundled FBX is licensed under MIT.
 - The Adwaita font is used for the rendered legends. Its license is beside the bundled font.
