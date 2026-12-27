@@ -34,12 +34,14 @@ MAT_CORK = .8
 
 parser = argparse.ArgumentParser(description='Build and render the Keycult TKL study.')
 parser.add_argument('--keycaps', choices=('foundation', 'noire', 'dualshot2'), default='foundation')
-parser.add_argument('--deskmat', choices=('wool', 'diffraction', 'disintegration'), default='wool')
+parser.add_argument('--deskmat', choices=('wool', 'diffraction', 'disintegration'),
+                    help='Choose a mat. Noire defaults to Disintegration, other kits to wool.')
 parser.add_argument('--noire-ivory-accents', action='store_true',
                     help='Render the Noire deskmat close-up with ivory Esc and arrow caps.')
 options = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 keycap_kit = options.keycaps
-deskmat_style = options.deskmat
+deskmat_style = options.deskmat or ('disintegration' if keycap_kit == 'noire' else 'wool')
+comparison_only = options.deskmat in ('diffraction', 'disintegration') or options.noire_ivory_accents
 if deskmat_style != 'wool' and keycap_kit != 'noire':
     parser.error('Diffraction and Disintegration require --keycaps noire')
 if options.noire_ivory_accents and deskmat_style == 'wool':
@@ -186,6 +188,7 @@ def stitched_deskmat(style, center_y):
     image = nodes.new('ShaderNodeTexImage')
     image.image = bpy.data.images.load(str(ROOT / 'assets' / f'noire-{style}-print.png'))
     image.image.colorspace_settings.name = 'Non-Color'
+    image.image.pack()
     colors = nodes.new('ShaderNodeMixRGB')
     colors.inputs[1].default_value = (.008, .008, .010, 1)
     colors.inputs[2].default_value = (.66, .64, .58, 1)
@@ -1215,7 +1218,7 @@ foundation_views = [
 ]
 
 noire_prefix = 'Keycult_No2_TKL_GMK_Noire_'
-if deskmat_style != 'wool':
+if comparison_only:
     name = noire_prefix + deskmat_style.title()
     mat_angle = camera('Deskmat comparison | right three-quarter', (495, -710, 615),
                        (0, mat_center_y, 0), 990, lens=34)
@@ -1244,7 +1247,7 @@ elif keycap_kit == 'dualshot2':
 else:
     project = 'Keycult_No2_TKL_Reviderad.blend'
     views = foundation_views
-if deskmat_style == 'wool':
+if not comparison_only:
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT / project))
 
 for cam, name, height in views:
@@ -1259,7 +1262,7 @@ for cam, name, height in views:
     scene.render.filepath = str(OUT / name)
     bpy.ops.render.render(write_still=True)
 
-if deskmat_style == 'wool' and keycap_kit in ('foundation', 'noire'):
+if not comparison_only and keycap_kit in ('foundation', 'noire'):
     # Flip the assembled keyboard onto its keycaps to match the underside photos.
     keyboard_contact.rotation_euler.x = math.pi - math.atan2(CASE_REAR-CASE_FRONT, KEYBOARD_DEPTH)
     keyboard_contact.location = metres((0, KEYBOARD_DEPTH, 0))
