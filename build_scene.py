@@ -1,5 +1,6 @@
 import math
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import delaunay_2d_cdt
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / 'output'
@@ -31,6 +33,8 @@ MAT_WIDTH = 965.2
 MAT_DEPTH = 400.05
 MAT_THICKNESS = 3.5
 MAT_CORK = .8
+NOIRE_MAT_DEPTH = 400
+NOIRE_MAT_FRONT_CLEARANCE = 60
 
 parser = argparse.ArgumentParser(description='Build and render the Keycult TKL study.')
 parser.add_argument('--keycaps', choices=('foundation', 'noire', 'dualshot2'), default='foundation')
@@ -178,7 +182,7 @@ def shell(name, rings, materials, seam_positions=None):
 
 
 def stitched_deskmat(style, center_y):
-    width, depth, thickness = 900, 400, 4
+    width, depth, thickness = 900, NOIRE_MAT_DEPTH, 4
     radius = 14
     tag = style.title()
     rubber_mat = material('Deskmat | black rubber backing', (.008, .008, .009), .89)
@@ -575,6 +579,7 @@ cap_teal = cap_color('teal Alt', (25, 82, 91))
 ink_on_light = cap_color('taupe legends', (43, 36, 24), 0.61, 0.035)
 ink_on_dark = cap_color('CP-style cream legends', (239, 230, 207), 0.55, 0.07)
 if keycap_kit == 'noire':
+    noire_legend_refs = json.loads((ROOT / 'assets' / 'noire-r2-legends.json').read_text())
     noire_black = cap_color('CR-style black ABS', (23, 23, 24), .50, .14)
     noire_cream = cap_color('muted warm legends', (211, 202, 184), .50, .14)
     if options.noire_ivory_accents:
@@ -800,110 +805,46 @@ def place_legend(cap, surface, label, mesh, x=0, y=0):
     mesh.update()
 
 
-def noire_esc_mark(cap, surface, ink):
-    vertices = []
-    faces = []
-    for radius in (1.6, 2.6, 3.6, 4.6):
-        start = len(vertices)
-        for r in (radius-.23, radius+.23):
-            vertices.append(metres((r, -3.8, 0)))
-        for i in range(25):
-            angle = i*math.pi/24
-            for r in (radius-.23, radius+.23):
-                vertices.append(metres((r*math.cos(angle), -2+r*math.sin(angle), 0)))
-        for r in (radius-.23, radius+.23):
-            vertices.append(metres((-r, -3.8, 0)))
-        faces.extend((i, i+1, i+3, i+2) for i in range(start, len(vertices)-2, 2))
-    dot = len(vertices)
-    vertices.extend(metres((1.22*math.cos(i*math.tau/24), 4.65+1.22*math.sin(i*math.tau/24), 0))
-                    for i in range(24))
-    faces.append(tuple(range(dot, dot+24)))
-    mesh = bpy.data.meshes.new('Noire | arch and dot novelty')
-    mesh.from_pydata(vertices, [], faces)
-    mesh.materials.append(ink)
-    place_legend(cap, surface, 'Noire arch and dot', mesh)
-
-
-def noire_disintegration_esc(cap, surface, ink):
-    vertices = []
-    faces = []
-    # Quarter circles on the black R1 key in the Noire R2 TKL kit.
-    corners = (
-        ('SW', 'NW', 'SW'),
-        ('NE', 'NE', 'NW'),
-        ('SE', 'NE', 'SE'),
-    )
-    starts = {'SW': 0, 'SE': 1, 'NE': 2, 'NW': 3}
-    radius = 3.14
-    pitch = 3.50
-    for row, pattern in enumerate(corners):
-        for column, corner in enumerate(pattern):
-            x = (column-1)*pitch + (radius/2 if 'E' in corner else -radius/2)
-            y = (1-row)*pitch + (radius/2 if 'N' in corner else -radius/2)
-            start = len(vertices)
-            vertices.append(metres((x, y, 0)))
-            for step in range(13):
-                angle = (starts[corner] + step/12)*math.pi/2
-                vertices.append(metres((x+radius*math.cos(angle), y+radius*math.sin(angle), 0)))
-            faces.append(tuple(range(start, len(vertices))))
-    mesh = bpy.data.meshes.new('Noire | quarter-circle novelty')
-    mesh.from_pydata(vertices, [], faces)
-    mesh.materials.append(ink)
-    place_legend(cap, surface, 'Noire quarter-circle grid', mesh)
-
-
-def noire_modifier_mark(cap, surface, ink, label):
-    vertices = []
-    faces = []
-
-    def stroke(x0, y0, x1, y1):
-        tangent = Vector((x1-x0, y1-y0))
-        normal = tangent.orthogonal().normalized() * .23
-        start = len(vertices)
-        vertices.extend(metres((x, y, 0)) for x, y in (
-            (x0-normal.x, y0-normal.y), (x1-normal.x, y1-normal.y),
-            (x1+normal.x, y1+normal.y), (x0+normal.x, y0+normal.y),
-        ))
-        faces.append(tuple(range(start, start+4)))
-
-    if label in ('Control', 'Super'):
-        turn = 1 if label == 'Control' else -1
-        for radius in (1.15, 1.93, 2.71, 3.49):
-            start = len(vertices)
-            for i in range(17):
-                angle = math.pi - i*math.pi/32
-                for r in (radius-.23, radius+.23):
-                    vertices.append(metres((turn*(-2+r*math.cos(angle)),
-                                            turn*(-1.1+r*math.sin(angle)), 0)))
-            for r in (radius-.23, radius+.23):
-                vertices.append(metres((turn*6.2, turn*(-1.1+r), 0)))
-            faces.extend((i, i+2, i+3, i+1) for i in range(start, len(vertices)-2, 2))
-        dot_x, dot_y = -4.85*turn, -2.85*turn
+def noire_legend(cap, surface, label, x, units, ink):
+    if not label:
+        return
+    if label == 'Esc':
+        reference = 'Esc disintegration' if deskmat_style == 'disintegration' else 'Esc diffraction'
+    elif label == 'Shift':
+        reference = 'Shift left' if units == 1.25 else 'Shift right'
+    elif x < 0 and label in ('Control', 'Super', 'Alt'):
+        reference = label + ' novelty'
     else:
-        for i in range(4):
-            stroke(-3.8+i*1.43, -3.3, 1.9+i*1.43, 3.3)
-        dot_x, dot_y = -5.0, 2.45
-    dot = len(vertices)
-    for i in range(24):
-        angle = math.tau*i/24
-        vertices.append(metres((dot_x+1.39*math.cos(angle), dot_y+1.39*math.sin(angle), 0)))
-    faces.append(tuple(range(dot, dot+24)))
-    mesh = bpy.data.meshes.new(f'Noire | {label} novelty')
-    mesh.from_pydata(vertices, [], faces)
-    mesh.materials.append(ink)
-    place_legend(cap, surface, f'Noire {label} novelty', mesh)
+        reference = 'System' if label == 'Super' else label
 
-
-def noire_arrow(cap, surface, ink, label):
-    angle = {'→': 0, '↑': math.pi/2, '←': math.pi, '↓': -math.pi/2}[label]
-    points = [(-2.6, -.29), (.50, -.29), (.50, -1.45), (2.6, 0),
-              (.50, 1.45), (.50, .29), (-2.6, .29)]
-    mesh = bpy.data.meshes.new(f'Noire | {label}')
-    mesh.from_pydata([metres((x*math.cos(angle)-y*math.sin(angle),
-                             1.25+x*math.sin(angle)+y*math.cos(angle), 0))
-                       for x, y in points], [], [tuple(range(len(points)))])
+    vertices = []
+    triangles = []
+    for polygon in noire_legend_refs[reference]['polygons']:
+        points = []
+        loops = []
+        for index, ring in enumerate(polygon):
+            loops.append(tuple(range(len(points), len(points)+len(ring))))
+            # Potrace writes holes clockwise. Blender needs counterclockwise
+            # constraints to report membership in both the outline and its hole.
+            points.extend(Vector(point) for point in (ring if index == 0 else reversed(ring)))
+        # Add interior vertices so long strokes follow the cylindrical dish.
+        xs, ys = zip(*(tuple(point) for point in points))
+        for col in range(math.ceil(min(xs)), math.ceil(max(xs))):
+            for row in range(math.ceil(min(ys)), math.ceil(max(ys))):
+                points.append(Vector((col, row)))
+        coords, _, faces, _, _, input_faces = delaunay_2d_cdt(points, [], loops, 1, .001)
+        offset = len(vertices)
+        vertices.extend(metres((point.x, point.y, 0)) for point in coords)
+        # A hole lies within two input rings. Keep even-depth islands too.
+        triangles.extend(tuple(offset + index for index in face) for face, hits in zip(faces, input_faces)
+                         if len(hits) % 2)
+    if not triangles:
+        raise ValueError(f'No traced ink for {reference}')
+    mesh = bpy.data.meshes.new(f'Noire R2 | {reference}')
+    mesh.from_pydata(vertices, [], triangles)
     mesh.materials.append(ink)
-    place_legend(cap, surface, label, mesh)
+    cap['Noire legend reference'] = reference
+    place_legend(cap, surface, f'Noire R2 {reference}', mesh)
 
 
 dual_legends = {
@@ -914,9 +855,6 @@ dual_legends = {
     ',': (';', ','), '.': (':', '.'), '-': ('_', '-'),
 }
 modifier_legends = {'Backspace': '← Backspace', 'Tab': '⇥ Tab', 'Shift': '⇧ Shift'}
-noire_modifier_legends = {'Super': 'System', 'Menu': 'Fn', 'PrtSc': 'Print', 'Scroll': 'Lock'}
-noire_third_legends = {'2': '@', '3': '£', '4': '$', '5': '€', '7': '{', '8': '[',
-                       '9': ']', '0': '}', '+': '\\', '¨': '~', '<': '|'}
 
 
 def key(label, x, y, units, row, mat):
@@ -929,30 +867,11 @@ def key(label, x, y, units, row, mat):
     else:
         template = f'R{profile}_{units:g}u'
     obj, surface, width = cap_object(label, template, x, y, mat)
-    if keycap_kit == 'noire' and label == 'Esc':
-        if deskmat_style == 'disintegration':
-            noire_disintegration_esc(obj, surface, ink)
-        else:
-            noire_esc_mark(obj, surface, ink)
-        return
-    if keycap_kit == 'noire' and x < 0 and row == 5 and label in ('Control', 'Super', 'Alt'):
-        noire_modifier_mark(obj, surface, ink, label)
+    if keycap_kit == 'noire':
+        noire_legend(obj, surface, label, x, units, ink)
         return
     if len(label) == 1 and label.isalpha():
         legend(obj, surface, label, -width/2+3.8, 2.45, 9.0, ink, top_limit=7.25)
-        return
-    if keycap_kit == 'noire':
-        if label in ('←', '↓', '→', '↑'):
-            noire_arrow(obj, surface, ink, label)
-        elif label in dual_legends:
-            shifted, normal = dual_legends[label]
-            legend(obj, surface, shifted, -width/2+3.8, 2.75, 4.85, ink)
-            legend(obj, surface, normal, -width/2+3.8, -2.1, 4.85, ink)
-            if label in noire_third_legends:
-                legend(obj, surface, noire_third_legends[label], -.1, -2.1, 3.5, ink)
-        else:
-            mark = noire_modifier_legends.get(label, label)
-            legend(obj, surface, mark, -width/2+3.8, 1.75, 4.05, ink)
         return
     pos_x = -width / 2 + 4.0
     if label in dual_legends:
@@ -972,7 +891,7 @@ def iso_enter():
     mat, ink = cap_style('ISO Enter', cap_b)
     obj, surface, _ = cap_object('ISO Enter', 'R2-R3_ISO_Enter', main_right - width / 2, y, mat)
     if keycap_kit == 'noire':
-        legend(obj, surface, 'Enter', -7.0, 9.0, 4.05, ink)
+        noire_legend(obj, surface, 'ISO Enter', 0, 1.5, ink)
     else:
         legend(obj, surface, '↵ Enter', -7.0, 9.0, 3.75, ink)
 
@@ -1076,6 +995,8 @@ body['Rear height (mm)'] = REST_REAR
 body['Tilt (degrees)'] = REST_ANGLE
 
 mat_center_y = (KEYBOARD_DEPTH+rest_y0)/2
+if deskmat_style != 'wool':
+    mat_center_y = rest_y0 + NOIRE_MAT_DEPTH/2 - NOIRE_MAT_FRONT_CLEARANCE
 mat_shape = outline(-MAT_WIDTH/2, MAT_WIDTH/2, mat_center_y-MAT_DEPTH/2,
                     mat_center_y+MAT_DEPTH/2, 9)
 felt_depth = MAT_THICKNESS-MAT_CORK
@@ -1092,6 +1013,7 @@ if deskmat_style != 'wool':
     bpy.data.objects.remove(deskmat, do_unlink=True)
     deskmat, mat_dimensions = stitched_deskmat(deskmat_style, mat_center_y)
     scene['Deskmat reference'] = 'apiarykeyboards Noire deskmat, cloth print over rubber with stitched edges. Oblotzky product artwork and NovelKeys product photography.'
+    scene['Noire build clearance from front of mat (mm)'] = NOIRE_MAT_FRONT_CLEARANCE
 scene['Edge geometry'] = 'The rounded front shoulder is about 12 mm above the underside. The deck edge is slightly behind that shoulder, and the side taper rises toward the rear. Estimated visually from the supplied photos.'
 scene['Raw profile reference'] = 'https://keycult.com/products/no-2-tkl-raw-edition'
 scene['Rear reference'] = 'https://keycult.com/pages/no-2-build-log and Keycult No. 2/TKL Rev. 2 Matte Black & Blue Waves product photos.'
@@ -1220,7 +1142,7 @@ foundation_views = [
 noire_prefix = 'Keycult_No2_TKL_GMK_Noire_'
 if comparison_only:
     name = noire_prefix + deskmat_style.title()
-    mat_angle = camera('Deskmat comparison | right three-quarter', (495, -710, 615),
+    mat_angle = camera('Deskmat comparison | right three-quarter', (495, mat_center_y-746.25, 615),
                        (0, mat_center_y, 0), 990, lens=34)
     mat_angle.data.shift_y = -.065
     mat_top = camera('Deskmat comparison | overhead', (0, mat_center_y, 950),
