@@ -2,6 +2,8 @@
 
 A Blender study of the black anodized Keycult No. 2 TKL with a mirror-polished stainless steel baseplate, Swedish ISO keycaps, and the R2 walnut and black aluminum wrist rest.
 
+[View the render gallery](GALLERY.md)
+
 ## GMK Noire on Disintegration
 
 ![Three-quarter view of the Keycult No. 2 TKL with GMK Noire, the walnut wrist rest, and the Disintegration deskmat](output/Keycult_No2_TKL_GMK_Noire_Snedvy.png)
@@ -10,7 +12,7 @@ A Blender study of the black anodized Keycult No. 2 TKL with a mirror-polished s
 
 ![Rear view of the Keycult No. 2 TKL with GMK Noire, showing the polished stainless steel and USB-C port](output/Keycult_No2_TKL_GMK_Noire_Baksida.png)
 
-[Open the Noire Blender scene](output/Keycult_No2_TKL_GMK_Noire.blend) · [Browse all renders](output/)
+[Open the Noire Blender scene](output/Keycult_No2_TKL_GMK_Noire.blend)
 
 ## Render a build
 
