@@ -8,6 +8,8 @@ A Blender study of the black anodized Keycult No. 2 TKL with a mirror-polished s
 
 ![Overhead view of the Keycult No. 2 TKL and walnut wrist rest on the Disintegration deskmat](output/Keycult_No2_TKL_GMK_Noire_Ovanifran.png)
 
+![Rear view of the Keycult No. 2 TKL with GMK Noire, showing the polished stainless steel and USB-C port](output/Keycult_No2_TKL_GMK_Noire_Baksida.png)
+
 [Open the Noire Blender scene](output/Keycult_No2_TKL_GMK_Noire.blend) · [Browse all renders](output/)
 
 ## Render a build
