@@ -23,11 +23,11 @@ The Noire mat artwork is by apiarykeyboards. The print masks come from the [Oblo
 
 Add `--noire-ivory-accents` to either command for a close-up with the matched ivory Esc novelty and four ivory arrow keys.
 
-The patterned mats place the front of the wrist rest 60 mm from the front edge. The build remains centered across the mat.
+Both patterned mats place the front of the wrist rest 48.5 mm from the front edge, with the build centered across the mat. This aligns the wrist rest with the divider between the two bottom rows on Disintegration.
 
 The Noire legends are traced from the [NovelKeys R2 TKL kit image](https://novelkeys.com/products/gmk-cyl-noire-keycaps) and the [GMK International kit image](https://www.gmk.net/shop/en/gmk-cyl-noire-r2-keycaps/gmk10123.4). The shapes and positions in `assets/noire-r2-legends.json` are in millimeters relative to each keycap. The trace script in `scripts/trace_noire_legends.py` reproduces them from the two native-resolution kit images with ImageMagick and Potrace.
 
-Render the 88 isolated faces of a saved Noire build with:
+Render the 88 isolated faces of any saved Keycult build with:
 
 ```bash
 blender -b -t 10 output/Keycult_No2_TKL_GMK_Noire.blend --python-exit-code 1 \

@@ -34,7 +34,8 @@ MAT_DEPTH = 400.05
 MAT_THICKNESS = 3.5
 MAT_CORK = .8
 NOIRE_MAT_DEPTH = 400
-NOIRE_MAT_FRONT_CLEARANCE = 60
+# Disintegration's bottom row divider is centered at y=703 in the 800 px print.
+NOIRE_MAT_FRONT_CLEARANCE = 48.5
 
 parser = argparse.ArgumentParser(description='Build and render the Keycult TKL study.')
 parser.add_argument('--keycaps', choices=('foundation', 'noire', 'dualshot2'), default='foundation')
@@ -805,21 +806,10 @@ def place_legend(cap, surface, label, mesh, x=0, y=0):
     mesh.update()
 
 
-def noire_legend(cap, surface, label, x, units, ink):
-    if not label:
-        return
-    if label == 'Esc':
-        reference = 'Esc disintegration' if deskmat_style == 'disintegration' else 'Esc diffraction'
-    elif label == 'Shift':
-        reference = 'Shift left' if units == 1.25 else 'Shift right'
-    elif x < 0 and label in ('Control', 'Super', 'Alt'):
-        reference = label + ' novelty'
-    else:
-        reference = 'System' if label == 'Super' else label
-
+def place_traced_legend(cap, surface, name, polygons, ink):
     vertices = []
     triangles = []
-    for polygon in noire_legend_refs[reference]['polygons']:
+    for polygon in polygons:
         points = []
         loops = []
         for index, ring in enumerate(polygon):
@@ -839,12 +829,27 @@ def noire_legend(cap, surface, label, x, units, ink):
         triangles.extend(tuple(offset + index for index in face) for face, hits in zip(faces, input_faces)
                          if len(hits) % 2)
     if not triangles:
-        raise ValueError(f'No traced ink for {reference}')
-    mesh = bpy.data.meshes.new(f'Noire R2 | {reference}')
+        raise ValueError(f'No traced ink for {name}')
+    mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(vertices, [], triangles)
     mesh.materials.append(ink)
+    place_legend(cap, surface, name, mesh)
+
+
+def noire_legend(cap, surface, label, x, units, ink):
+    if not label:
+        return
+    if label == 'Esc':
+        reference = 'Esc disintegration' if deskmat_style == 'disintegration' else 'Esc diffraction'
+    elif label == 'Shift':
+        reference = 'Shift left' if units == 1.25 else 'Shift right'
+    elif x < 0 and label in ('Control', 'Super', 'Alt'):
+        reference = label + ' novelty'
+    else:
+        reference = 'System' if label == 'Super' else label
     cap['Noire legend reference'] = reference
-    place_legend(cap, surface, f'Noire R2 {reference}', mesh)
+    place_traced_legend(cap, surface, f'Noire R2 {reference}',
+                        noire_legend_refs[reference]['polygons'], ink)
 
 
 dual_legends = {

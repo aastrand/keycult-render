@@ -1,4 +1,4 @@
-"""Render isolated, scale-matched Noire keycap faces from a saved scene."""
+"""Render isolated, scale-matched keycap faces from a saved Keycult scene."""
 
 import argparse
 import json
@@ -22,7 +22,7 @@ caps = sorted(
     key=lambda obj: (-round(obj.location.y, 5), obj.location.x),
 )
 assert len(caps) == 88, f'Expected 88 keys, found {len(caps)}'
-scene = bpy.data.scenes.new('Noire | individual keycap faces')
+scene = bpy.data.scenes.new('Keycult | individual keycap faces')
 bpy.context.window.scene = scene
 scene.render.engine = 'CYCLES'
 scene.cycles.samples = 12
