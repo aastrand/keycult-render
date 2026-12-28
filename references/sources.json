@@ -107,5 +107,35 @@
   "keycap-kits/gmk-standard-colors.pdf": {
     "source": "https://www.gmk.net/fileadmin/user_upload/faq/GMK_Farbcodes_Standardfarben.pdf",
     "note": "Manufacturer RGB swatch table retained alongside the native vendor art."
+  },
+  "chassis/lightning-classic-stainless-reflection.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/08a4b211-8c81-4a42-85e8-c368c87f6a6e/LXI04513.jpg?format=1500w",
+    "page": "https://www.lightningkeyboards.com/work-pt-5/keycult-no-2-classic-stainless",
+    "note": "Polished stainless steel reflects recognizable wall and room features."
+  },
+  "chassis/lightning-classic-stainless-hand-reflection.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/a7307f44-1304-4b74-a9a6-3207582bb732/LXI04514.jpg?format=1500w",
+    "page": "https://www.lightningkeyboards.com/work-pt-5/keycult-no-2-classic-stainless",
+    "note": "A hand reflected in the polished plate demonstrates reflection sharpness."
+  },
+  "chassis/lightning-classic-stainless-engraving.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/a387a2c0-cfce-476d-a828-0da8218053e0/LXI04518.jpg?format=1500w",
+    "page": "https://www.lightningkeyboards.com/work-pt-5/keycult-no-2-classic-stainless",
+    "note": "Close-up of the engraving and surrounding specular finish."
+  },
+  "chassis/lightning-black-ano-deck-detail.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/15f519a1-3d99-4cd2-b125-cc5fb4fbae24/LXI05796.jpg?format=1500w",
+    "page": "https://www.lightningkeyboards.com/work-pt-6/keycult-no-2-black-brass",
+    "note": "Black anodized deck beside neutral keycaps, on the Black / Brass unit."
+  },
+  "chassis/lightning-black-ano-side.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/37f750d4-305e-47ab-a839-13bfe0cb639e/LXI05802.jpg?format=1500w",
+    "page": "https://www.lightningkeyboards.com/work-pt-6/keycult-no-2-black-brass",
+    "note": "Black anodized deck and sidewall on the Black / Brass unit."
+  },
+  "chassis/lightning-unfinished-black-ano-side.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/3e9723f4-90ae-4196-904d-ea23fed68a74/LXI06537.jpg?format=1500w",
+    "page": "https://www.lightningkeyboards.com/work-pt-7/keycult-no-2-unfinished-black",
+    "note": "Case-only black anodization comparison. The unfinished bottom has a different finish."
   }
 }

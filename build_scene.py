@@ -94,6 +94,58 @@ def material(name, color, roughness, metallic=0.0):
     return mat
 
 
+def varied_roughness(mat, scale, low, high):
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    coordinate = nodes.new('ShaderNodeTexCoord')
+    noise = nodes.new('ShaderNodeTexNoise')
+    noise.inputs['Scale'].default_value = scale
+    noise.inputs['Detail'].default_value = 1.0
+    remap = nodes.new('ShaderNodeMapRange')
+    remap.inputs['To Min'].default_value = low
+    remap.inputs['To Max'].default_value = high
+    links.new(coordinate.outputs['Object'], noise.inputs['Vector'])
+    links.new(noise.outputs['Fac'], remap.inputs['Value'])
+    links.new(remap.outputs['Result'], nodes.get('Principled BSDF').inputs['Roughness'])
+
+
+def black_anodized_aluminum(name, reflectance):
+    mat = material(name, (reflectance,)*3, .46, .18)
+    shader = mat.node_tree.nodes.get('Principled BSDF')
+    shader.inputs['Specular IOR Level'].default_value = .30
+    varied_roughness(mat, 11000, .435, .485)
+    return mat
+
+
+def studio_floor(height, center_y):
+    table = material('Studio floor | graphite fading to black', (.039, .039, .039), .9)
+    nodes, links = table.node_tree.nodes, table.node_tree.links
+    surface = nodes.get('Principled BSDF')
+    surface.inputs['Specular IOR Level'].default_value = .14
+    geometry = nodes.new('ShaderNodeNewGeometry')
+    distance = nodes.new('ShaderNodeVectorMath')
+    distance.operation = 'DISTANCE'
+    distance.inputs[1].default_value = metres((0, center_y, height))
+    fade = nodes.new('ShaderNodeMapRange')
+    fade.interpolation_type = 'SMOOTHERSTEP'
+    fade.inputs['From Min'].default_value = .43
+    fade.inputs['From Max'].default_value = 1.65
+    black = nodes.new('ShaderNodeEmission')
+    black.inputs['Strength'].default_value = 0
+    mix = nodes.new('ShaderNodeMixShader')
+    links.new(geometry.outputs['Position'], distance.inputs[0])
+    links.new(distance.outputs['Value'], fade.inputs['Value'])
+    links.new(fade.outputs['Result'], mix.inputs[0])
+    links.new(surface.outputs['BSDF'], mix.inputs[1])
+    links.new(black.outputs['Emission'], mix.inputs[2])
+    links.new(mix.outputs['Shader'], nodes.get('Material Output').inputs['Surface'])
+    # The rim is beyond every camera's clip range. The world and the unlit
+    # part of the floor both return black to camera rays.
+    bpy.ops.mesh.primitive_plane_add(size=24, location=metres((0, center_y, height)))
+    floor = bpy.context.object
+    floor.name = 'Studio floor | seamless graphite'
+    floor.data.materials.append(table)
+
+
 def bevel(obj, width, segments=4):
     modifier = obj.modifiers.new('Edge radius (visual proxy)', 'BEVEL')
     modifier.width = width / 1000
@@ -581,7 +633,7 @@ scene['Keyboard opening and layout'] = 'ISO WK, shown with Swedish legends.'
 scene['Materials'] = 'Appearance matched visually to vendor images. Custom procedural walnut and licensed Cherry-profile CAD. Physical samples not measured.'
 scene['Foundation reference'] = 'https://www.swagkey.kr/1733221419/?idx=1575'
 
-case_mat = material('Case | satin black anodized aluminum', (.012, .012, .012), .52, .60)
+case_mat = black_anodized_aluminum('Case | satin black anodized aluminum', .009)
 plate = material('Interior | dark placeholder', (0.025, 0.028, 0.032), 0.56)
 rubber = material('Feet | silicone placeholder', (0.018, 0.018, 0.019), 0.83)
 def srgb_channel(channel):
@@ -669,16 +721,16 @@ def cap_style(label, foundation_mat):
 
 wood = material('Walnut | provisional grain', (0.15, 0.062, 0.026), 0.44)
 grain(wood)
-black_bar = material('Bar | satin black anodized aluminum', (.009, .009, .009), .60, .54)
+black_bar = black_anodized_aluminum('Bar | satin black anodized aluminum', .008)
 wool = material('Deskmat | dense anthracite merino felt', (.015, .015, .0145), .98)
 wool_texture(wool)
 cork = material('Deskmat | thin natural cork backing', (.22, .128, .06), .93)
 cork_shader = cork.node_tree.nodes.get('Principled BSDF')
 cork_shader.inputs['Specular IOR Level'].default_value = .06
-table = material('Backdrop | neutral graphite', (0.046, 0.049, 0.055), 0.86)
 
 case = keyboard_case(case_mat)
-insert_mat = material('Baseplate | mirror-polished stainless steel', (.64, .65, .67), .105, 1.0)
+insert_mat = material('Baseplate | mirror-polished stainless steel', (.61, .615, .622), .065, 1.0)
+varied_roughness(insert_mat, 14000, .055, .075)
 insert = case.copy()
 insert.data = case.data.copy()
 insert.name = 'No. 2 TKL | stainless steel baseplate'
@@ -1066,13 +1118,22 @@ scene['Rear revisions'] = 'The rear wall leans forward by about 2.35 mm at the d
 scene['Underside'] = 'A flat support plane transitions into a 3 mm rise over the final 21 mm to the heel. The polished base is inset behind the aluminum side rails. The facet and feet are estimated from the NovelKeys configurator and Keycult Rev. 2 underside photos.'
 scene['Stainless steel finish reference'] = 'https://novelkeys.com/products/keycult-no-2-tkl'
 scene['Underside contour reference'] = 'https://keycult.com/products/no-2-rev-2-waves'
-scene['Lighting'] = 'Directional broad key, low fill and edge light; dark charcoal wool.'
-level_box('Studio backdrop', -1500, 1500, -1500, 1500, -30, -MAT_THICKNESS-.1, table)
+scene['Lighting'] = 'Directional broad key, low fill and edge light over a seamless graphite floor.'
+studio_floor(-mat_dimensions[2]-.1, mat_center_y)
 
 scene.world.use_nodes = True
-background = scene.world.node_tree.nodes.get('Background')
+w_nodes, w_links = scene.world.node_tree.nodes, scene.world.node_tree.links
+background = w_nodes.get('Background')
 background.inputs['Color'].default_value = (.61, .61, .61, 1)
 background.inputs['Strength'].default_value = .12
+camera_black = w_nodes.new('ShaderNodeBackground')
+camera_black.inputs['Strength'].default_value = 0
+light_path = w_nodes.new('ShaderNodeLightPath')
+world_mix = w_nodes.new('ShaderNodeMixShader')
+w_links.new(light_path.outputs['Is Camera Ray'], world_mix.inputs[0])
+w_links.new(background.outputs['Background'], world_mix.inputs[1])
+w_links.new(camera_black.outputs['Background'], world_mix.inputs[2])
+w_links.new(world_mix.outputs['Shader'], w_nodes.get('World Output').inputs['Surface'])
 
 
 def point_at(obj, target, up='Y'):
@@ -1110,6 +1171,10 @@ front_light.hide_viewport = True
 under_fill = softbox('Underside only | narrow edge fill', (235, 119, 310), (33, 68, 18), 4, .31, .12)
 under_fill.hide_render = True
 under_fill.hide_viewport = True
+under_plate = softbox('Underside only | broad reflection', (-250, 365, 410),
+                      (-22, 76, 43), 1.7, .39, .24)
+under_plate.hide_render = True
+under_plate.hide_viewport = True
 
 
 def camera(name, xyz, target, scale, rotation=None, lens=None):
@@ -1250,6 +1315,7 @@ if not comparison_only and keycap_kit in ('foundation', 'noire'):
     front_light.hide_render = True
     profile_rim.hide_render = True
     under_fill.hide_render = False
+    under_plate.hide_render = False
     side_light.hide_render = True
     # Keep the large softbox reflection below white so the cut edges of the key read.
     rim_light.data.energy *= .18
