@@ -107,6 +107,16 @@
   "deskmats/novelkeys-disintegration.jpg": {
     "source": "https://novelkeys.com/products/noire-deskpad"
   },
+  "deskmats/oakywood-anthracite-felt-cork.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/2447/0423/products/G0A4261.jpg?v=1760522174",
+    "page": "https://oakywood.shop/products/felt-cork-desk-mat",
+    "note": "Rolled sample showing the anthracite merino pile, cut edge, and cork backing."
+  },
+  "deskmats/oakywood-anthracite-desk.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/2447/0423/products/220808_Oakywood_D1_1126.jpg?v=1760530570",
+    "page": "https://oakywood.shop/products/felt-cork-desk-mat",
+    "note": "Oblique photo showing how the felt texture reads at normal desk distance."
+  },
   "keycap-kits/gmk-standard-colors.pdf": {
     "source": "https://www.gmk.net/fileadmin/user_upload/faq/GMK_Farbcodes_Standardfarben.pdf",
     "note": "Manufacturer RGB swatch table retained alongside the native vendor art."

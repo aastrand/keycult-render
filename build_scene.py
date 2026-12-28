@@ -645,14 +645,14 @@ def map_wrist_grain(body):
 
 def felt_fiber_tile():
     """Pack a seamless mask of tangled, randomly oriented short wool fibers."""
-    size = 1024
-    fibers = 48000
+    size = 2048
+    fibers = 108000
     rng = np.random.default_rng(12873)
     centers = rng.uniform(0, size, (2, fibers))
     angle = rng.uniform(0, 2*math.pi, fibers)
     tangent = np.array([np.cos(angle), np.sin(angle)])
     normal = np.array([-tangent[1], tangent[0]])
-    length = rng.uniform(5, 33, fibers)
+    length = rng.triangular(8, 21, 45, fibers)
     curl = rng.uniform(-5, 5, fibers)
     tone = rng.choice([.08, .27, .47, .63, .82], fibers, p=[.10, .35, .37, .15, .03])
     strokes = np.zeros((size, size), dtype=np.float32)
@@ -671,7 +671,7 @@ def felt_fiber_tile():
     mask = (strokes+.52)/(coverage+1.4)
     rgba = np.ones((size, size, 4), dtype=np.float32)
     rgba[:, :, :3] = mask[:, :, None]
-    tile = bpy.data.images.new('Merino felt | tangled fibers, 52 mm repeat', size, size, alpha=False)
+    tile = bpy.data.images.new('Merino felt | tangled fibers, 38 mm repeat', size, size, alpha=False)
     tile.colorspace_settings.name = 'Non-Color'
     tile.pixels.foreach_set(rgba.ravel())
     tile.pack()
@@ -681,41 +681,187 @@ def felt_fiber_tile():
 def wool_texture(mat):
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     shader = nodes.get('Principled BSDF')
-    shader.inputs['Sheen Weight'].default_value = .10
-    shader.inputs['Sheen Tint'].default_value = (.15, .15, .145, 1)
+    shader.inputs['Sheen Weight'].default_value = .13
+    shader.inputs['Sheen Tint'].default_value = (.116, .114, .112, 1)
     shader.inputs['Sheen Roughness'].default_value = .94
     shader.inputs['Specular IOR Level'].default_value = .045
     coords = nodes.new('ShaderNodeTexCoord')
     scale = nodes.new('ShaderNodeVectorMath')
     scale.operation = 'SCALE'
-    scale.inputs['Scale'].default_value = 1/.052
+    scale.inputs['Scale'].default_value = 1/.038
     links.new(coords.outputs['Object'], scale.inputs[0])
     fibers = nodes.new('ShaderNodeTexImage')
     fibers.image = felt_fiber_tile()
+    fibers.projection = 'BOX'
+    fibers.projection_blend = .20
     links.new(scale.outputs['Vector'], fibers.inputs['Vector'])
     flecks = nodes.new('ShaderNodeTexNoise')
-    flecks.inputs['Scale'].default_value = 410
-    flecks.inputs['Detail'].default_value = 3.1
+    flecks.inputs['Scale'].default_value = 1450
+    flecks.inputs['Detail'].default_value = 2.2
     links.new(coords.outputs['Object'], flecks.inputs['Vector'])
     mottling = nodes.new('ShaderNodeMixRGB')
-    mottling.inputs[0].default_value = .36
+    mottling.inputs[0].default_value = .34
     links.new(fibers.outputs['Color'], mottling.inputs[1])
     links.new(flecks.outputs['Fac'], mottling.inputs[2])
     ramp_node = nodes.new('ShaderNodeValToRGB')
     ramp = ramp_node.color_ramp
     ramp.elements[0].position = .25
-    ramp.elements[0].color = (.0046, .0046, .0045, 1)
+    ramp.elements[0].color = (.0035, .0035, .0035, 1)
     ramp.elements[1].position = .66
-    ramp.elements[1].color = (.045, .045, .044, 1)
-    ramp.elements.new(.42).color = (.013, .013, .0126, 1)
-    ramp.elements.new(.54).color = (.024, .024, .0233, 1)
+    ramp.elements[1].color = (.035, .035, .034, 1)
+    ramp.elements.new(.42).color = (.0075, .0075, .0074, 1)
+    ramp.elements.new(.54).color = (.022, .022, .0215, 1)
     links.new(mottling.outputs[0], ramp_node.inputs[0])
     links.new(ramp_node.outputs[0], shader.inputs['Base Color'])
     bump = nodes.new('ShaderNodeBump')
-    bump.inputs['Strength'].default_value = .31
-    bump.inputs['Distance'].default_value = .000036
+    bump.inputs['Strength'].default_value = .53
+    bump.inputs['Distance'].default_value = .000044
     links.new(fibers.outputs['Color'], bump.inputs['Height'])
-    links.new(bump.outputs[0], shader.inputs['Normal'])
+    nap = nodes.new('ShaderNodeBump')
+    nap.inputs['Strength'].default_value = .22
+    nap.inputs['Distance'].default_value = .000032
+    links.new(bump.outputs[0], nap.inputs['Normal'])
+    links.new(flecks.outputs['Fac'], nap.inputs['Height'])
+    links.new(nap.outputs[0], shader.inputs['Normal'])
+
+
+def felt_height(x, y, center_y, corner, cells):
+    """Evaluate the pressed felt relief in millimetres."""
+    coord = np.stack((x, y), axis=-1)
+    height = np.full(x.shape, .018)
+    for pitch, weight, grid in cells:
+        p = coord/pitch
+        i = np.floor(p).astype(int)
+        t = p-i
+        t = t*t*(3-2*t)
+        a, b = i[..., 0] % grid.shape[0], i[..., 1] % grid.shape[1]
+        c, d = (a+1) % grid.shape[0], (b+1) % grid.shape[1]
+        u, v = t[..., 0], t[..., 1]
+        height += weight*((grid[a, b]*(1-u) + grid[c, b]*u)*(1-v)
+                          + (grid[a, d]*(1-u) + grid[c, d]*u)*v)
+    margin_x = MAT_WIDTH/2 - np.abs(x)
+    margin_y = MAT_DEPTH/2 - np.abs(y-center_y)
+    corner_offset = np.stack((corner-margin_x, corner-margin_y), axis=-1)
+    signed_edge = np.linalg.norm(np.maximum(corner_offset, 0), axis=-1)
+    signed_edge += np.minimum(np.max(corner_offset, axis=-1), 0)
+    return height*np.clip((corner-signed_edge)/1.4, 0, 1)
+
+
+def wool_relief(wool, center_y, corner, cells):
+    """Build the felt surface in geometry so grazing light casts short shadows."""
+    cols = math.ceil(MAT_WIDTH/1.1) + 1
+    rows = math.ceil(MAT_DEPTH/1.1) + 1
+    x, y = np.meshgrid(np.linspace(-MAT_WIDTH/2+.065, MAT_WIDTH/2-.065, cols),
+                       np.linspace(-MAT_DEPTH/2+.065, MAT_DEPTH/2-.065, rows))
+    # Map the corners of the rectangular grid onto rounded arcs.
+    u = np.maximum(0, (np.abs(x)-(MAT_WIDTH/2-corner))/corner)
+    v = np.maximum(0, (np.abs(y)-(MAT_DEPTH/2-corner))/corner)
+    x += np.sign(x)*corner*u*(np.sqrt(1-v*v/2)-1)
+    y += np.sign(y)*corner*v*(np.sqrt(1-u*u/2)-1)
+    y += center_y
+    z = felt_height(x, y, center_y, corner, cells) + .002
+    positions = np.stack((x, y, z), axis=-1).astype(np.float32)*.001
+
+    face_count = (cols-1)*(rows-1)
+    a = np.arange(cols*rows, dtype=np.int32).reshape(rows, cols)[:-1, :-1]
+    loops = np.stack((a, a+1, a+cols+1, a+cols), axis=-1)
+    mesh = bpy.data.meshes.new('Merino felt | compressed pile relief')
+    mesh.vertices.add(cols*rows)
+    mesh.vertices.foreach_set('co', positions.ravel())
+    mesh.loops.add(4*face_count)
+    mesh.loops.foreach_set('vertex_index', loops.ravel())
+    mesh.polygons.add(face_count)
+    mesh.polygons.foreach_set('loop_start', 4*np.arange(face_count, dtype=np.int32))
+    mesh.polygons.foreach_set('use_smooth', np.ones(face_count, dtype=bool))
+    mesh.update(calc_edges=True)
+    mesh.materials.append(wool)
+    surface = bpy.data.objects.new(mesh.name, mesh)
+    bpy.context.collection.objects.link(surface)
+    return surface
+
+
+def wool_nap(outline_mm, center_y, corner, cells):
+    """Lay a short, tangled pile over the compressed felt and its cut edge."""
+    rng = np.random.default_rng(12874)
+    count = 530000
+    roots = rng.uniform((-MAT_WIDTH/2, -MAT_DEPTH/2), (MAT_WIDTH/2, MAT_DEPTH/2), (count, 2))
+    rounded_corner = np.maximum(np.abs(roots) - (MAT_WIDTH/2-corner, MAT_DEPTH/2-corner), 0)
+    roots = roots[np.sum(rounded_corner**2, axis=1) < corner**2]
+    roots[:, 1] += center_y
+    angle = rng.uniform(0, 2*math.pi, len(roots))
+    direction = np.column_stack((np.cos(angle), np.sin(angle)))
+
+    perimeter = np.asarray(outline_mm)
+    segments = np.roll(perimeter, -1, axis=0) - perimeter
+    lengths = np.linalg.norm(segments, axis=1)
+    edge_count = 15600
+    segment = rng.choice(len(perimeter), edge_count, p=lengths/lengths.sum())
+    edge = perimeter[segment] + segments[segment]*rng.random((edge_count, 1))
+    tangent = segments[segment]/lengths[segment, None]
+    outward = np.column_stack((tangent[:, 1], -tangent[:, 0]))
+    edge -= outward*rng.uniform(.12, .43, (edge_count, 1))
+    edge_direction = outward*rng.uniform(.45, .90, (edge_count, 1))
+    edge_direction += tangent*rng.uniform(-.6, .6, (edge_count, 1))
+
+    root_count = len(roots)
+    direction = np.concatenate((direction, edge_direction))
+    roots = np.concatenate((roots, edge))
+    normal = np.column_stack((-direction[:, 1], direction[:, 0]))
+    count = len(roots)
+    step = np.linspace(0, 1, 4)
+    length = rng.triangular(.32, .88, 1.85, count)
+    length[root_count:] *= .55
+    curl = rng.uniform(-.36, .36, count)
+    xy = roots[:, None, :] + direction[:, None, :]*length[:, None, None]*step[None, :, None]
+    xy += normal[:, None, :]*curl[:, None, None]*np.sin(math.pi*step)[None, :, None]
+    height = rng.triangular(.17, .50, .98, count)
+    height[root_count:] *= .58
+    z = -.025 + height[:, None]*np.sin(step*math.pi*.85)
+    z += rng.uniform(-.07, .13, (count, 1))*step
+    z += felt_height(xy[:, :, 0], xy[:, :, 1], center_y, corner, cells)
+    # Follow the cut face instead of starting the whole fringe on the top.
+    z[root_count:] -= rng.uniform(0, .30, (edge_count, 1))
+    radius = rng.uniform(.022, .064, (count, 1))*np.array([.72, 1, .87, .15])
+
+    strands = bpy.data.hair_curves.new('Merino felt | short pile')
+    strands.add_curves([len(step)]*count)
+    points = np.dstack((xy, z))*.001
+    strands.attributes['position'].data.foreach_set('vector', points.astype(np.float32).ravel())
+    radii = strands.attributes.new('radius', 'FLOAT', 'POINT')
+    radii.data.foreach_set('value', (radius*.001).astype(np.float32).ravel())
+    fibers = bpy.data.objects.new(strands.name, strands)
+    bpy.context.collection.objects.link(fibers)
+
+    fiber = bpy.data.materials.new('Deskmat | anthracite wool pile')
+    fiber.use_nodes = True
+    nodes, links = fiber.node_tree.nodes, fiber.node_tree.links
+    nodes.remove(nodes.get('Principled BSDF'))
+    shader = nodes.new('ShaderNodeBsdfHairPrincipled')
+    shader.parametrization = 'COLOR'
+    shader.inputs['Roughness'].default_value = .78
+    shader.inputs['Radial Roughness'].default_value = .85
+    shader.inputs['IOR'].default_value = 1.36
+    shader.inputs['Coat'].default_value = 0
+    shader.inputs['Random Roughness'].default_value = .16
+    info = nodes.new('ShaderNodeHairInfo')
+    shades = nodes.new('ShaderNodeValToRGB')
+    shades.color_ramp.elements[0].color = (.013, .013, .0127, 1)
+    shades.color_ramp.elements[1].color = (.055, .054, .052, 1)
+    shades.color_ramp.elements.new(.85).color = (.026, .0257, .0252, 1)
+    links.new(info.outputs['Random'], shades.inputs[0])
+    links.new(shades.outputs['Color'], shader.inputs['Color'])
+    # The entangled pile scatters light broadly. Keep the hair lobe for the
+    # grazing highlight without giving every filament a glossy rim.
+    scatter = nodes.new('ShaderNodeBsdfDiffuse')
+    scatter.inputs['Roughness'].default_value = .75
+    links.new(shades.outputs['Color'], scatter.inputs['Color'])
+    surface = nodes.new('ShaderNodeMixShader')
+    surface.inputs[0].default_value = .68
+    links.new(shader.outputs[0], surface.inputs[1])
+    links.new(scatter.outputs[0], surface.inputs[2])
+    links.new(surface.outputs[0], nodes.get('Material Output').inputs['Surface'])
+    strands.materials.append(fiber)
+    return fibers
 
 
 bpy.ops.object.select_all(action='SELECT')
@@ -827,8 +973,6 @@ def cap_style(label, foundation_mat):
 
 wood = walnut_material()
 black_bar = black_anodized_aluminum('Bar | satin black anodized aluminum', .008)
-wool = material('Deskmat | dense anthracite merino felt', (.015, .015, .0145), .98)
-wool_texture(wool)
 cork = material('Deskmat | thin natural cork backing', (.22, .128, .06), .93)
 cork_shader = cork.node_tree.nodes.get('Principled BSDF')
 cork_shader.inputs['Specular IOR Level'].default_value = .06
@@ -1198,22 +1342,28 @@ body['Rear height (mm)'] = REST_REAR
 body['Tilt (degrees)'] = REST_ANGLE
 
 mat_center_y = (KEYBOARD_DEPTH+rest_y0)/2
-if deskmat_style != 'wool':
+if deskmat_style == 'wool':
+    wool = material('Deskmat | dense anthracite merino felt', (.015, .015, .0145), .98)
+    wool_texture(wool)
+    corner_radius = 9
+    mat_shape = outline(-MAT_WIDTH/2, MAT_WIDTH/2, mat_center_y-MAT_DEPTH/2,
+                        mat_center_y+MAT_DEPTH/2, corner_radius)
+    felt_depth = MAT_THICKNESS-MAT_CORK
+    deskmat = shell('Anthracite merino felt with cork backing | Medium Plus',
+                    [[(x, y, z) for x, y in mat_shape] for z in (-MAT_THICKNESS, -felt_depth, 0)],
+                    [wool, cork])
+    for face in deskmat.data.polygons[:len(mat_shape)+1]:
+        face.material_index = 1
+    bevel(deskmat, .13)
+    rng = np.random.default_rng(12875)
+    relief_cells = [(3.2, .16, rng.random((327, 137))**1.8),
+                    (1.8, .12, rng.random((563, 239))**1.8)]
+    wool_relief(wool, mat_center_y, corner_radius, relief_cells).parent = deskmat
+    wool_nap(mat_shape, mat_center_y, corner_radius, relief_cells).parent = deskmat
+    scene['Deskmat reference'] = 'Oakywood Felt&Cork Desk Mat in Anthracite, used for the compressed merino and cork finish. https://oakywood.shop/products/felt-cork-desk-mat'
+    mat_dimensions = (MAT_WIDTH, MAT_DEPTH, MAT_THICKNESS)
+else:
     mat_center_y = rest_y0 + NOIRE_MAT_DEPTH/2 - NOIRE_MAT_FRONT_CLEARANCE
-mat_shape = outline(-MAT_WIDTH/2, MAT_WIDTH/2, mat_center_y-MAT_DEPTH/2,
-                    mat_center_y+MAT_DEPTH/2, 9)
-felt_depth = MAT_THICKNESS-MAT_CORK
-deskmat = shell('Anthracite merino felt with cork backing | Medium Plus',
-                [[(x, y, z) for x, y in mat_shape] for z in (-MAT_THICKNESS, -felt_depth, 0)],
-                [wool, cork])
-ring_size = len(mat_shape)
-for face in deskmat.data.polygons[:ring_size+1]:
-    face.material_index = 1
-bevel(deskmat, .13)
-scene['Deskmat reference'] = 'Dense anthracite Merino fiber and thin cork backing modeled from the supplied close-up. Medium Plus footprint, 38 × 15.75 in, retained as the layout assumption.'
-mat_dimensions = (MAT_WIDTH, MAT_DEPTH, MAT_THICKNESS)
-if deskmat_style != 'wool':
-    bpy.data.objects.remove(deskmat, do_unlink=True)
     deskmat, mat_dimensions = stitched_deskmat(deskmat_style, mat_center_y)
     scene['Deskmat reference'] = 'apiarykeyboards Noire deskmat, cloth print over rubber with stitched edges. Oblotzky product artwork and NovelKeys product photography.'
     scene['Noire build clearance from front of mat (mm)'] = NOIRE_MAT_FRONT_CLEARANCE
@@ -1299,6 +1449,12 @@ softbox('Key | soft directional light', (-270, -140, 320), (0, 20, 0), 21, .33, 
 softbox('Fill | low neutral bounce', (300, 30, 275), (0, 25, 18), 4, .44, .40)
 softbox('Rim | soft edge light', (60, 310, 235), (0, 50, 25), 7, .37, .13)
 softbox('Low grazing light for wool and edge breaks', (385, -100, 145), (0, 0, 12), 1.4, .22, .10)
+if deskmat_style == 'wool':
+    felt_light = softbox('Felt only | low sidelight', (270, -320, 55), (-100, -50, 0), 4, .32, .045)
+    felt_receivers = bpy.data.collections.new('Felt sidelight receivers')
+    for obj in [deskmat, *deskmat.children]:
+        felt_receivers.objects.link(obj)
+    felt_light.light_linking.receiver_collection = felt_receivers
 profile_light = softbox('Rear corner only | broad fill', (520, -22, 85), (0, 36, 20), 11, .38, .20)
 profile_light.hide_render = True
 profile_light.hide_viewport = True
