@@ -12,6 +12,10 @@ from mathutils import Vector
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('destination', type=Path)
+parser.add_argument('--exposure', type=float, default=0,
+                    help='Inspection exposure adjustment in EV')
+parser.add_argument('--expected-count', type=int,
+                    help='Require this many keycaps in the saved Blender scene')
 settings = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
 destination = settings.destination.resolve()
 destination.mkdir(parents=True, exist_ok=True)
@@ -21,7 +25,10 @@ caps = sorted(
     (obj for obj in source.objects if obj.type == 'MESH' and obj.name.startswith('Key | ')),
     key=lambda obj: (-round(obj.location.y, 5), obj.location.x),
 )
-assert len(caps) == 88, f'Expected 88 keys, found {len(caps)}'
+if not caps:
+    parser.error('No keycaps found. Expected mesh objects named "Key | …".')
+if settings.expected_count is not None and len(caps) != settings.expected_count:
+    parser.error(f'Expected {settings.expected_count} keycaps, found {len(caps)}')
 scene = bpy.data.scenes.new('Keycult | individual keycap faces')
 bpy.context.window.scene = scene
 scene.render.engine = 'CYCLES'
@@ -31,6 +38,7 @@ scene.render.film_transparent = True
 scene.render.image_settings.file_format = 'PNG'
 scene.render.image_settings.color_mode = 'RGBA'
 scene.view_settings.view_transform = source.view_settings.view_transform
+scene.view_settings.exposure = settings.exposure
 scene.world = bpy.data.worlds.new('Face review ambience')
 scene.world.use_nodes = True
 scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = .25
@@ -86,7 +94,8 @@ for index, cap in enumerate(caps, 1):
         'sheet': len(sheets), 'box': [i*pixels_per_mm for i in (width, depth, x, y)],
         'x_mm': round(cap.location.x*1000, 3), 'y_mm': round(cap.location.y*1000, 3),
         'profile': cap.get('Cherry CAD mesh'),
-        'reference': cap.get('Noire legend reference'),
+        'reference': cap.get('Legend reference', cap.get('Noire legend reference')),
+        'reference_card': cap.get('Legend kit card'),
     })
     x += width
 

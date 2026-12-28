@@ -12,7 +12,6 @@ from mathutils.geometry import delaunay_2d_cdt
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / 'output'
-OUT.mkdir(exist_ok=True)
 KEYBOARD_WIDTH = 355.0
 KEYBOARD_DEPTH = 143.0
 CASE_FRONT = 19.8
@@ -43,7 +42,11 @@ parser.add_argument('--deskmat', choices=('wool', 'diffraction', 'disintegration
                     help='Choose a mat. Noire defaults to Disintegration, other kits to wool.')
 parser.add_argument('--noire-ivory-accents', action='store_true',
                     help='Render the Noire deskmat close-up with ivory Esc and arrow caps.')
+parser.add_argument('--output-dir', type=Path, default=OUT,
+                    help='Directory for the Blender scene and rendered views.')
 options = parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+OUT = options.output_dir.expanduser().resolve()
+OUT.mkdir(parents=True, exist_ok=True)
 keycap_kit = options.keycaps
 deskmat_style = options.deskmat or ('disintegration' if keycap_kit == 'noire' else 'wool')
 comparison_only = options.deskmat in ('diffraction', 'disintegration') or options.noire_ivory_accents
@@ -65,9 +68,12 @@ LOWER_CASE_PROFILE = [
     (5.95, 0, 2.56),
 ]
 REAR_JOIN_HEIGHT = 15.2
-REAR_BASE_SETBACK = 6.4
-SIDE_BEVEL_INSETS = [4.85, 4.60, 3.96, 2.77, 1.39, .44, .07, 0]
-SIDE_UPPER_WALL = 15.0
+REAR_WALL_DRAFT = 2.35
+REAR_UNDERSIDE_BREAK = 122.0
+REAR_UNDERSIDE_RISE = 3.0
+SIDE_BEVEL_INSETS = [3.1, 2.50, 2.18, 1.71, 1.19, .66, .23, 0]
+SIDE_FRONT_UPPER_WALL = 9.0
+SIDE_REAR_UPPER_WALL = 11.0
 FRONT_LOWER_INSETS = [1.50, 1.20, .84, .48, .23, .08, .02, 0]
 FRONT_BEVEL_RISE = 12.2
 FRONT_TOP_RECESS = 1.05
@@ -148,7 +154,7 @@ def outline(x0, x1, y0, y1, radius, seam=None, steps=7):
     return points
 
 
-def shell(name, rings, materials, seam_positions=None):
+def shell(name, rings, materials, seam_positions=None, lower_break=None):
     n = len(rings[0])
     faces = []
     indices = []
@@ -156,11 +162,13 @@ def shell(name, rings, materials, seam_positions=None):
     def cap(layer, reverse):
         start = layer*n
         seam = None if seam_positions is None else seam_positions[layer]
+        if layer == 0 and lower_break is not None:
+            seam = lower_break
         for material_index in range(1 if seam is None else 2):
             face = [start+i for i, (_, y, _) in enumerate(rings[layer])
                     if seam is None or y == seam or (y > seam) == bool(material_index)]
             faces.append(tuple(reversed(face)) if reverse else tuple(face))
-            indices.append(material_index)
+            indices.append(material_index if seam_positions is not None else 0)
 
     cap(0, True)
     for layer in range(len(rings)-1):
@@ -253,6 +261,12 @@ def stitched_deskmat(style, center_y):
     return mat, (width, depth, thickness)
 
 
+def side_shoulder_height(y):
+    front = CASE_FRONT-SIDE_FRONT_UPPER_WALL
+    rear = CASE_REAR-SIDE_REAR_UPPER_WALL
+    return front + (rear-front)*y/KEYBOARD_DEPTH
+
+
 def keyboard_case(mat):
     half = KEYBOARD_WIDTH/2
     rings = []
@@ -260,16 +274,16 @@ def keyboard_case(mat):
             LOWER_CASE_PROFILE, SIDE_BEVEL_INSETS, FRONT_LOWER_INSETS, strict=True):
         rise_fraction = height / LOWER_CASE_PROFILE[-1][0]
         ring = []
-        for x, y in outline(-half+side, half-side, front_inset, KEYBOARD_DEPTH, radius):
+        for x, y in outline(-half+side, half-side, front_inset, KEYBOARD_DEPTH,
+                            radius, REAR_UNDERSIDE_BREAK):
             # Ease the side taper into the shorter front and rear profiles.
             side_weight = (abs(x) - (half-side-radius)) / radius
             side_weight = min(1.0, max(0.0, side_weight))
             side_weight = side_weight**2 * (3 - 2*side_weight)
-            rear_side_height = CASE_REAR-SIDE_UPPER_WALL
-            side_height = FRONT_BEVEL_RISE + (rear_side_height-FRONT_BEVEL_RISE)*y/KEYBOARD_DEPTH
+            side_height = side_shoulder_height(y)
             face_height = FRONT_BEVEL_RISE if y < KEYBOARD_DEPTH/2 else LOWER_CASE_PROFILE[-1][0]
             z = FEET + rise_fraction * (face_height + side_weight * (side_height-face_height))
-            x -= math.copysign(side_weight * (side_inset-side), x)
+            x -= math.copysign(side_weight, x) * (side_inset-side)
             ring.append((x, y, z))
         rings.append(ring)
 
@@ -280,7 +294,7 @@ def keyboard_case(mat):
         deck_front = FRONT_TOP_RECESS+inset
         deck_rear = KEYBOARD_DEPTH-inset
         for x, y in outline(-half+inset, half-inset, deck_front, deck_rear,
-                            2.56-inset):
+                            2.56-inset, REAR_UNDERSIDE_BREAK):
             normalized_depth = (y-deck_front)/(deck_rear-deck_front)
             deck_height = FEET + CASE_FRONT + (CASE_REAR-CASE_FRONT)*normalized_depth
             ring.append((x, y, deck_height-drop))
@@ -295,12 +309,22 @@ def keyboard_case(mat):
         for low, high in zip(rings[deck_index-1], rings[deck_index])
     ]
     rings.insert(deck_index, shoulder)
-    for ring in rings:
+    for level, ring in enumerate(rings):
         for i, (x, y, z) in enumerate(ring):
             rear_blend = max(0, 1-(KEYBOARD_DEPTH-y)/12)
-            setback = REAR_BASE_SETBACK * max(0, 1-(z-FEET)/REAR_JOIN_HEIGHT)
-            ring[i] = (x, y-rear_blend*setback, z)
-    return shell('No. 2 TKL | lower perimeter bevel and eased deck edge', rings, [mat])
+            wall_rise = max(0, z-FEET-2.0)
+            setback = REAR_WALL_DRAFT * wall_rise / (CASE_REAR-2.0)
+            y -= rear_blend*setback
+            if level < deck_index:
+                # The support plane ends at the rear facet. Lift the adjacent
+                # lower rings together so the sides and return meet cleanly.
+                ramp = max(0, (y-REAR_UNDERSIDE_BREAK) /
+                           (KEYBOARD_DEPTH-REAR_UNDERSIDE_BREAK))
+                weight = max(0, 1-(z-FEET)/REAR_JOIN_HEIGHT)
+                z += REAR_UNDERSIDE_RISE * ramp * weight
+            ring[i] = (x, y, z)
+    return shell('No. 2 TKL | continuous chassis envelope', rings, [mat],
+                 lower_break=REAR_UNDERSIDE_BREAK)
 
 
 def rear_reveal(name, half_width, lower, seam, radius, front_y, back_y):
@@ -325,18 +349,18 @@ def wrist_shell(mat_bar, mat_wood, y0, y1, seam):
     # follows the black bar over its full width and rolls around its corners.
     # The bar projects farther rearward above the stepped join.
     for side, front, rear, radius, absolute_z, top_drop, seam_depth in [
-        (.49, .60, .65, 2.45, 0.0, None, 15.55),
-        (.13, .14, .17, 2.90, .28, None, 15.55),
-        (0, 0, 0, 3.09, .72, None, 15.55),
-        (.26, 1.03, 1.03, 2.83, 8.86, None, 15.55),
-        (.28, 1.15, 1.14, 2.82, 9.84, None, 23.00),
-        (.31, 1.23, 2.22, 2.73, None, .73, 23.00),
-        (.35, 1.29, 2.27, 2.68, None, .61, 23.00),
-        (.68, 1.98, 2.58, 2.36, None, .08, 23.00),
-        (.76, 2.10, 2.65, 2.27, None, 0, 23.00),
+        (.72, .78, .78, 2.24, 0.0, None, 15.55),
+        (.13, .13, .13, 2.90, .81, None, 15.55),
+        (0, 0, 0, 3.09, 1.00, None, 15.55),
+        (.09, 1.14, 1.15, 3.00, 9.02, None, 15.55),
+        (.10, 1.29, 1.30, 2.98, 10.18, None, 23.42),
+        (.12, 1.35, 2.54, 2.88, None, .94, 23.35),
+        (.18, 1.42, 2.57, 2.82, None, .78, 23.28),
+        (.70, 2.23, 2.62, 2.36, None, .08, 23.04),
+        (.80, 2.35, 2.65, 2.26, None, 0, 23.00),
     ]:
         ring = []
-        seam_y = seam if seam_depth == BAR_DEPTH else y0 + seam_depth
+        seam_y = seam + seam_depth - BAR_DEPTH
         seam_positions.append(seam_y)
         for x, y in outline(-half+side, half-side, y0+front, y1-rear, radius, seam_y):
             z = absolute_z if absolute_z is not None else REST_REAR - (top_rear_y-y)*slope - top_drop
@@ -349,7 +373,7 @@ def wrist_shell(mat_bar, mat_wood, y0, y1, seam):
             face.use_smooth = True
     obj['Aluminum depth at top (mm, inferred)'] = 23.0
     obj['Aluminum depth at bottom (mm, inferred)'] = 15.55
-    obj['Machined front bevel projected width (mm, inferred)'] = .81
+    obj['Machined front bevel projected width (mm, inferred)'] = 1.0
     return obj
 
 
@@ -402,9 +426,10 @@ def key_engraving_tool():
 
 
 def engrave_key(insert, surface_z):
-    center_y = 77.0
+    center_y = 70.0
     mark = key_engraving_tool()
     mark.location = metres((0, center_y, surface_z))
+    mark.rotation_euler.z = math.pi
     subtract(insert, mark)
     insert.data.materials.append(material('Baseplate | shallow key engraving', (.53, .54, .56), .23, 1.0))
     for face in insert.data.polygons:
@@ -416,8 +441,8 @@ def engrave_key(insert, surface_z):
 def grain(mat):
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     shader = nodes.get('Principled BSDF')
-    shader.inputs['Specular IOR Level'].default_value = .29
-    shader.inputs['Coat Weight'].default_value = .08
+    shader.inputs['Specular IOR Level'].default_value = .18
+    shader.inputs['Coat Weight'].default_value = .025
     shader.inputs['Coat Roughness'].default_value = .45
     coords = nodes.new('ShaderNodeTexCoord')
 
@@ -445,8 +470,8 @@ def grain(mat):
     ramp.elements[0].position = .22
     ramp.elements[0].color = (.018, .006, .0034, 1)
     ramp.elements[1].position = .78
-    ramp.elements[1].color = (.098, .048, .024, 1)
-    ramp.elements.new(.50).color = (.049, .0215, .012, 1)
+    ramp.elements[1].color = (.092, .039, .017, 1)
+    ramp.elements.new(.50).color = (.048, .018, .0076, 1)
     links.new(combine.outputs[0], color_nodes.inputs[0])
     links.new(color_nodes.outputs[0], shader.inputs['Base Color'])
     roughness = nodes.new('ShaderNodeMapRange')
@@ -570,30 +595,61 @@ def cap_color(name, rgb, roughness=0.46, specular=0.22):
     return mat
 
 
-cap_a = cap_color('warm ivory alphas', (171, 160, 137))
-cap_b = cap_color('warm taupe modifiers', (111, 102, 87))
-cap_black = cap_color('charcoal Esc', (53, 51, 45))
-cap_green = cap_color('sage Shift', (96, 142, 106))
-cap_red = cap_color('brick Control', (148, 40, 35))
-cap_orange = cap_color('orange Super', (193, 81, 26))
-cap_teal = cap_color('teal Alt', (25, 82, 91))
-ink_on_light = cap_color('taupe legends', (43, 36, 24), 0.61, 0.035)
-ink_on_dark = cap_color('CP-style cream legends', (239, 230, 207), 0.55, 0.07)
+# Manufacturer RGB swatches for the standard ABS resins. BV is documented
+# as a stock code, with no numerical swatch in the GMK RGB table.
+GMK_RGB = {
+    'CP': (255, 254, 253), 'BJ': (159, 158, 151), '3A': (191, 227, 186),
+    'P3': (185, 37, 0), 'V2': (244, 117, 23), 'TU1': (9, 116, 147),
+    '3C': (230, 187, 197), '2B': (150, 153, 155), 'N9': (49, 51, 55),
+    'RO2': (255, 40, 17), 'N6': (252, 200, 22), 'TU2': (37, 205, 197),
+    'N5': (39, 139, 245),
+}
+
+
+# Display swatches supply the base colors under studio lighting. Keep the
+# reference RGB and the scene input separate for resins with both values.
+GMK_DISPLAY_RGB = {
+    'CP': (225, 219, 209), 'BJ': (145, 134, 122), 'BV': (53, 51, 45),
+    '3A': (127, 165, 128), 'P3': (188, 37, 30), 'V2': (238, 105, 0),
+    'TU1': (0, 98, 122), '3C': (200, 126, 116), '2B': (114, 116, 116),
+    'N9': (57, 59, 59), 'RO2': (221, 17, 38), 'N6': (229, 161, 0),
+    'TU2': (0, 164, 169), 'N5': (0, 132, 194),
+}
+
+
+def gmk_abs(code, name):
+    rgb = GMK_DISPLAY_RGB[code]
+    mat = cap_color(f'{code} {name}', rgb)
+    mat['GMK resin code'] = code
+    mat['Display RGB'] = rgb
+    if code in GMK_RGB:
+        mat['GMK standard RGB'] = GMK_RGB[code]
+    return mat
+
+
+cap_a = gmk_abs('CP', 'ivory')
+cap_b = gmk_abs('BJ', 'beige-gray')
+cap_black = gmk_abs('BV', 'dark gray')
+cap_green = gmk_abs('3A', 'light green')
+cap_red = gmk_abs('P3', 'red')
+cap_orange = gmk_abs('V2', 'orange')
+cap_teal = gmk_abs('TU1', 'deep teal')
+cap_pink = gmk_abs('3C', 'pink')
 if keycap_kit == 'noire':
     noire_legend_refs = json.loads((ROOT / 'assets' / 'noire-r2-legends.json').read_text())
     noire_black = cap_color('CR-style black ABS', (23, 23, 24), .50, .14)
     noire_cream = cap_color('muted warm legends', (211, 202, 184), .50, .14)
     if options.noire_ivory_accents:
         noire_ivory = cap_color('Noire | warm ivory accent ABS', (229, 222, 204), .50, .14)
-elif keycap_kit == 'dualshot2':
-    dual_gray = cap_color('console gray', (121, 124, 128))
-    dual_ink = cap_color('dark legends', (24, 25, 27), .55, .07)
-    dual_accents = {
-        'red': cap_color('red', (217, 46, 41)),
-        'yellow': cap_color('yellow', (231, 180, 39)),
-        'teal': cap_color('teal', (40, 169, 180)),
-        'blue': cap_color('blue', (40, 123, 194)),
-    }
+else:
+    kit_legend_refs = json.loads((ROOT / 'assets' / f'{keycap_kit}-legends.json').read_text())
+    if keycap_kit == 'dualshot2':
+        dual_gray = gmk_abs('2B', 'console gray')
+        dual_ink = gmk_abs('N9', 'dark gray')
+        dual_accents = {
+            'red': gmk_abs('RO2', 'red'), 'yellow': gmk_abs('N6', 'yellow'),
+            'teal': gmk_abs('TU2', 'teal'), 'blue': gmk_abs('N5', 'blue'),
+        }
 
 
 def cap_style(label, foundation_mat):
@@ -608,15 +664,12 @@ def cap_style(label, foundation_mat):
         if label in arrows:
             return dual_accents[arrows[label]], dual_ink
         return dual_gray, dual_accents[marks[label]] if label in marks else dual_ink
-    return foundation_mat, ink_on_light if foundation_mat == cap_a else ink_on_dark
+    return foundation_mat, cap_b if foundation_mat == cap_a else cap_a
 
 
-legend_font = bpy.data.fonts.load(str(ROOT / 'assets' / 'AdwaitaSans-Regular.ttf'))
-legend_font.pack()
-bpy.data.texts.new('Adwaita font license').write((ROOT / 'assets' / 'Adwaita-LICENSE.txt').read_text())
 wood = material('Walnut | provisional grain', (0.15, 0.062, 0.026), 0.44)
 grain(wood)
-black_bar = material('Bar | satin black anodized aluminum', (.0115, .0115, .0115), .49, .60)
+black_bar = material('Bar | satin black anodized aluminum', (.009, .009, .009), .60, .54)
 wool = material('Deskmat | dense anthracite merino felt', (.015, .015, .0145), .98)
 wool_texture(wool)
 cork = material('Deskmat | thin natural cork backing', (.22, .128, .06), .93)
@@ -635,7 +688,7 @@ case['Front height without feet (mm)'] = CASE_FRONT
 case['Rear height without feet (mm)'] = CASE_REAR
 case['Additional feet (mm)'] = FEET
 case['Typing angle (degrees)'] = TYPING_ANGLE
-case['Upper rear side wall above taper (mm, inferred)'] = SIDE_UPPER_WALL
+case['Upper rear side wall above taper (mm, inferred)'] = SIDE_REAR_UPPER_WALL
 case['Front roundover rise (mm, inferred)'] = FRONT_BEVEL_RISE
 field_left = -174
 nav_left = field_left + 15.25 * UNIT
@@ -662,19 +715,19 @@ for x0, x1, y0, y1 in openings:
     subtract(case, level_box('Temporary cutter', x0, x1, y0, y1, 10, 52))
 rear_join_z = FEET + REAR_JOIN_HEIGHT
 rear_x = 88.0
-plate_half_width = 171.72
+plate_half_width = 173.4
 plate_front = 3.25
-floor_shape = outline(-plate_half_width, plate_half_width, plate_front, 139.0, 1.32)
+floor_shape = outline(-plate_half_width, plate_half_width, plate_front, 145.0, 1.32)
 floor_pocket = flat_prism('Baseplate underside pocket tool', floor_shape, FEET-3.0, FEET+7.0)
 
-for x0 in (-168.9, 148.1):
+for x0 in (-172.2, 151.4):
     x1 = x0+20.8
     for y0 in (2.65, 117.15):
         y1 = y0+4.0
         seat = outline(x0-.23, x1+.23, y0-.23, y1+.23, .95)
         # Keep aluminum behind the feet. The front slots open onto the rim.
-        slot_front = plate_front-1.0 if y0 < plate_front else y0-.23
-        plate_slot = outline(x0-.23, x1+.23, slot_front, y1+.23, .95)
+        slot_front = plate_front-1.0 if y0 < plate_front else y0-.35
+        plate_slot = outline(x0-.35, x1+.35, slot_front, y1+.35, 1.07)
         subtract(floor_pocket, flat_prism('Stainless foot clearance tool', plate_slot, -1, FEET+7.1))
         subtract(case, flat_prism('Silicone foot seat tool', seat, -1, FEET+.825))
         foot = flat_prism('Silicone foot', outline(x0, x1, y0, y1, .72), 0, FEET+.80, rubber)
@@ -682,8 +735,8 @@ for x0 in (-168.9, 148.1):
 
 # Divide a single outer envelope so the metal and the case meet on the same
 # sloping rear face and the same underside plane.
-rear_mask = rear_reveal('Rear stainless boundary', 172.0, FEET-2.0,
-                        rear_join_z, 5.3, 134.2, 146.0)
+rear_mask = rear_reveal('Rear stainless boundary', plate_half_width, FEET-2.0,
+                        rear_join_z, 3.8, 133.6, 146.0)
 union(floor_pocket, rear_mask)
 partition = insert.modifiers.new('Stainless portion of the case envelope', 'BOOLEAN')
 partition.operation = 'INTERSECT'
@@ -716,6 +769,23 @@ for face in case.data.polygons:
     front_wall = face.center.y < .004 and face.normal.y < -.45
     if (outer_side or front_wall) and abs(face.normal.z) < .96:
         face.use_smooth = True
+side_shoulder = case.data.attributes.new('bevel_weight_edge', 'FLOAT', 'EDGE')
+for edge in case.data.edges:
+    points = [case.data.vertices[index].co for index in edge.vertices]
+    if abs(points[0].y - points[1].y) < .001:
+        continue
+    on_shoulder = []
+    for point in points:
+        x, y, z = (axis * 1000 for axis in point)
+        shoulder_z = FEET + side_shoulder_height(y)
+        on_shoulder.append(abs(x) > 177.4 and abs(z-shoulder_z) < .45)
+    if all(on_shoulder):
+        side_shoulder.data[edge.index].value = 1.0
+shoulder_roundover = case.modifiers.new('Side facet shoulder roundover', 'BEVEL')
+shoulder_roundover.width = .00055
+shoulder_roundover.segments = 4
+shoulder_roundover.limit_method = 'WEIGHT'
+shoulder_roundover.loop_slide = False
 bevel(case, .16, 4)
 case_top = lambda y: FEET + CASE_FRONT + (CASE_REAR - CASE_FRONT) * y / KEYBOARD_DEPTH
 for i, (x0, x1, y0, y1) in enumerate(openings, 1):
@@ -751,12 +821,12 @@ def cap_template(name):
             [vertex.co.copy() for vertex in mesh.vertices],
             [tuple(poly.vertices) for poly in mesh.polygons],
         )
-        mesh_templates[name] = mesh, tree, (maximum[0] - minimum[0]) * 1000
+        mesh_templates[name] = mesh, tree
     return mesh_templates[name]
 
 
 def cap_object(label, template, x, y, mat):
-    mesh, tree, width = cap_template(template)
+    mesh, tree = cap_template(template)
     template_material = (template, mat.name)
     if template_material not in colored_templates:
         colored = mesh.copy()
@@ -769,36 +839,16 @@ def cap_object(label, template, x, y, mat):
     center_y = y
     obj.location = metres((x, center_y, case_top(center_y) - 0.67))
     obj['Cherry CAD mesh'] = template
-    return obj, tree, width
+    return obj, tree
 
 
-def legend(cap, surface, label, x, y, size, ink, top_limit=None):
-    if not label:
-        return
-    text = bpy.data.curves.new('Legend | ' + label, 'FONT')
-    text.font = legend_font
-    text.body = label
-    text.size = size / 1000
-    text.materials.append(ink)
-    obj = bpy.data.objects.new('Legend source', text)
-    bpy.context.collection.objects.link(obj)
-    bpy.context.view_layer.update()
-    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    bpy.data.objects.remove(obj, do_unlink=True)
-    bpy.data.curves.remove(text)
-    if top_limit is not None:
-        y = min(y, top_limit - max(vertex.co.y for vertex in mesh.vertices)*1000)
-    place_legend(cap, surface, label, mesh, x, y)
-
-
-def place_legend(cap, surface, label, mesh, x=0, y=0):
+def place_legend(cap, surface, label, mesh):
     obj = bpy.data.objects.new('Legend | ' + label, mesh)
     bpy.context.collection.objects.link(obj)
     obj.parent = cap
     obj.matrix_parent_inverse = Matrix.Identity(4)
     for vertex in mesh.vertices:
-        ray_x = vertex.co.x + x / 1000
-        ray_y = vertex.co.y + y / 1000
+        ray_x, ray_y = vertex.co.xy
         hit, _, _, _ = surface.ray_cast(Vector((ray_x, ray_y, .035)), Vector((0, 0, -1)))
         if hit is None:
             raise ValueError(f'Legend {label!r} outside cap at {ray_x*1000:.2f}, {ray_y*1000:.2f}')
@@ -852,14 +902,18 @@ def noire_legend(cap, surface, label, x, units, ink):
                         noire_legend_refs[reference]['polygons'], ink)
 
 
-dual_legends = {
-    '§': ('½', '§'), '1': ('!', '1'), '2': ('"', '2'), '3': ('#', '3'),
-    '4': ('¤', '4'), '5': ('%', '5'), '6': ('&', '6'), '7': ('/', '7'),
-    '8': ('(', '8'), '9': (')', '9'), '0': ('=', '0'), '+': ('?', '+'),
-    '´': ('`', '´'), '¨': ('^', '¨'), "'": ('*', "'"), '<': ('>', '<'),
-    ',': (';', ','), '.': (':', '.'), '-': ('_', '-'),
-}
-modifier_legends = {'Backspace': '← Backspace', 'Tab': '⇥ Tab', 'Shift': '⇧ Shift'}
+def kit_legend(cap, surface, label, units, mat, ink):
+    if not label:
+        return
+    reference = label
+    if label == 'Shift':
+        reference = 'Shift left' if units == 1.25 else 'Shift right'
+    elif label == 'Super' and mat == cap_orange:
+        reference = 'Super accent'
+    outline = kit_legend_refs[reference]
+    cap['Legend reference'] = reference
+    cap['Legend kit card'] = outline['source']
+    place_traced_legend(cap, surface, f'{keycap_name} {reference}', outline['polygons'], ink)
 
 
 def key(label, x, y, units, row, mat):
@@ -871,46 +925,32 @@ def key(label, x, y, units, row, mat):
         template = 'R3_1u_Barred'
     else:
         template = f'R{profile}_{units:g}u'
-    obj, surface, width = cap_object(label, template, x, y, mat)
+    obj, surface = cap_object(label, template, x, y, mat)
     if keycap_kit == 'noire':
         noire_legend(obj, surface, label, x, units, ink)
-        return
-    if len(label) == 1 and label.isalpha():
-        legend(obj, surface, label, -width/2+3.8, 2.45, 9.0, ink, top_limit=7.25)
-        return
-    pos_x = -width / 2 + 4.0
-    if label in dual_legends:
-        marks = [(dual_legends[label][0], 2.45, 4.2), (dual_legends[label][1], -1.65, 4.2)]
-    elif label in ('←', '↓', '→', '↑'):
-        pos_x = -2.0
-        marks = [(label, -1.35, 5.7)]
     else:
-        marks = [(modifier_legends.get(label, label), 1.65, 3.75)]
-    for mark, y_in_cap, size in marks:
-        legend(obj, surface, mark, pos_x, y_in_cap, size, ink)
-
+        kit_legend(obj, surface, label, units, mat, ink)
 
 def iso_enter():
     width = 1.5 * UNIT
     y = 7 + 3 * UNIT
     mat, ink = cap_style('ISO Enter', cap_b)
-    obj, surface, _ = cap_object('ISO Enter', 'R2-R3_ISO_Enter', main_right - width / 2, y, mat)
+    obj, surface = cap_object('ISO Enter', 'R2-R3_ISO_Enter', main_right - width / 2, y, mat)
     if keycap_kit == 'noire':
         noire_legend(obj, surface, 'ISO Enter', 0, 1.5, ink)
     else:
-        legend(obj, surface, '↵ Enter', -7.0, 9.0, 3.75, ink)
+        kit_legend(obj, surface, 'ISO Enter', 1.5, mat, ink)
 
 
 bottom = [
     ('Control', 1.25, cap_red), ('Super', 1.25, cap_orange), ('Alt', 1.25, cap_teal),
-    ('', 6.25, cap_a), ('Alt', 1.25, cap_teal), ('Super', 1.25, cap_b),
-    ('Menu', 1.25, cap_b), ('Control', 1.25, cap_red),
+    ('', 6.25, cap_a), ('Alt Gr', 1.25, cap_b), ('Super', 1.25, cap_b),
+    ('Menu', 1.25, cap_pink), ('Control', 1.25, cap_red),
 ]
-if keycap_kit != 'foundation':
-    bottom[4] = ('Alt Gr', 1.25, cap_b)
 if keycap_kit == 'dualshot2':
     bottom[1] = ('Start', 1.25, cap_b)
     bottom[5] = ('Select', 1.25, cap_b)
+    bottom[6] = ('Fn', 1.25, cap_b)
 rows = [
     bottom,
     [('Shift', 1.25, cap_green)] + [(letter, 1, cap_a) for letter in '<ZXCVBNM,.-'] + [('Shift', 2.75, cap_green)],
@@ -974,11 +1014,11 @@ seam = rest_y0 + BAR_DEPTH
 body = wrist_shell(black_bar, wood, rest_y0, rest_y1, seam)
 mark = key_engraving_tool()
 mark_x = REST_WIDTH/2-12.0
-mark_y = rest_y0+12.3
+mark_y = rest_y0+12.7
 rest_slope = math.tan(math.radians(REST_ANGLE))
 for vertex in mark.data.vertices:
     x, y, z = (axis*1000 for axis in vertex.co)
-    y = mark_y-.40*y
+    y = mark_y-.413*y
     surface_z = REST_REAR-(rest_y1-2.65-y)*rest_slope
     vertex.co = metres((mark_x-.35*x, y, surface_z+.4*z))
 mark.data.update()
@@ -1019,12 +1059,13 @@ if deskmat_style != 'wool':
     deskmat, mat_dimensions = stitched_deskmat(deskmat_style, mat_center_y)
     scene['Deskmat reference'] = 'apiarykeyboards Noire deskmat, cloth print over rubber with stitched edges. Oblotzky product artwork and NovelKeys product photography.'
     scene['Noire build clearance from front of mat (mm)'] = NOIRE_MAT_FRONT_CLEARANCE
-scene['Edge geometry'] = 'The rounded front shoulder is about 12 mm above the underside. The deck edge is slightly behind that shoulder, and the side taper rises toward the rear. Estimated visually from the supplied photos.'
+scene['Edge geometry'] = 'The rounded front shoulder is about 12 mm above the underside. The side band is about 9 mm deep at the front and 11 mm at the rear, with a 0.55 mm roundover into the lower facet. The sides of the lower perimeter are entirely aluminum.'
 scene['Raw profile reference'] = 'https://keycult.com/products/no-2-tkl-raw-edition'
 scene['Rear reference'] = 'https://keycult.com/pages/no-2-build-log and Keycult No. 2/TKL Rev. 2 Matte Black & Blue Waves product photos.'
-scene['Rear revisions'] = 'The aluminum and stainless steel use a shared sloped rear envelope. The USB-C counterbore crosses the join. Dimensions are inferred visually.'
-scene['Underside'] = 'The flat stainless underside meets the aluminum rim on the same plane and turns into the sloped rear wall. Open front foot notches, inset rear feet and an engraved key.'
-scene['Stainless steel finish reference'] = 'https://geon.works/products/keycult-no-2-tkl-bottom'
+scene['Rear revisions'] = 'The rear wall leans forward by about 2.35 mm at the deck. Aluminum and stainless steel share this plane, and the USB-C counterbore crosses their join. The draft is estimated from photographs.'
+scene['Underside'] = 'A flat support plane transitions into a 3 mm rise over the final 21 mm to the heel. The polished base is inset behind the aluminum side rails. The facet and feet are estimated from the NovelKeys configurator and Keycult Rev. 2 underside photos.'
+scene['Stainless steel finish reference'] = 'https://novelkeys.com/products/keycult-no-2-tkl'
+scene['Underside contour reference'] = 'https://keycult.com/products/no-2-rev-2-waves'
 scene['Lighting'] = 'Directional broad key, low fill and edge light; dark charcoal wool.'
 level_box('Studio backdrop', -1500, 1500, -1500, 1500, -30, -MAT_THICKNESS-.1, table)
 
@@ -1054,9 +1095,12 @@ softbox('Key | soft directional light', (-270, -140, 320), (0, 20, 0), 21, .33, 
 softbox('Fill | low neutral bounce', (300, 30, 275), (0, 25, 18), 4, .44, .40)
 rim_light = softbox('Rim | soft edge light', (60, 310, 235), (0, 50, 25), 7, .37, .13)
 softbox('Low grazing light for wool and edge breaks', (385, -100, 145), (0, 0, 12), 1.4, .22, .10)
-profile_light = softbox('Side profile only | broad fill', (520, -22, 85), (0, 36, 20), 11, .38, .20)
+profile_light = softbox('Rear corner only | broad fill', (520, -22, 85), (0, 36, 20), 11, .38, .20)
 profile_light.hide_render = True
 profile_light.hide_viewport = True
+side_light = softbox('Side profile only | broad fill', (-420, 40, 100), (0, 36, 17), 6.5, .37, .16)
+side_light.hide_render = True
+side_light.hide_viewport = True
 rear_light = softbox('Rear detail only | broad fill', (35, 430, 160), (10, 130, 19), 11, .33, .19)
 rear_light.hide_render = True
 rear_light.hide_viewport = True
@@ -1087,7 +1131,7 @@ def camera(name, xyz, target, scale, rotation=None, lens=None):
 
 
 top = camera('01 | Orthographic top', (0, 36, 600), (0, 36, 0), 414, (0, 0, 0))
-side = camera('02 | Orthographic right side', (680, 36, 25), (0, 36, 25), 255)
+side = camera('02 | Low left side and mat contact', (-480, 39, 66), (0, 38, 10), 255, lens=44)
 hero = camera('03 | Right three-quarter', (352, -450, 365), (0, 29, 8), 431, lens=54)
 left = camera('04 | Left three-quarter, lower', (-400, -475, 215), (0, 25, 16), 430, lens=52)
 detail = camera('05 | Foundation and walnut detail', (-135, -215, 200), (-66, 29, 6), 242)
@@ -1144,6 +1188,7 @@ foundation_views = [
     (front_edge, 'Keycult_No2_TKL_Framfas.png', 850),
 ]
 
+foundation_prefix = 'Keycult_No2_TKL_GMK_Foundation_R2_'
 noire_prefix = 'Keycult_No2_TKL_GMK_Noire_'
 if comparison_only:
     name = noire_prefix + deskmat_style.title()
@@ -1172,14 +1217,16 @@ elif keycap_kit == 'dualshot2':
         (top, 'Keycult_No2_TKL_GMK_Dualshot_2_Ovanifran.png', 915),
     ]
 else:
-    project = 'Keycult_No2_TKL_Reviderad.blend'
-    views = foundation_views
+    project = foundation_prefix.rstrip('_') + '.blend'
+    views = [(cam, name.replace('Keycult_No2_TKL_', foundation_prefix, 1), height)
+             for cam, name, height in foundation_views]
 if not comparison_only:
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT / project))
 
 for cam, name, height in views:
     scene.camera = cam
-    profile_light.hide_render = cam not in (side, corner)
+    profile_light.hide_render = cam != corner
+    side_light.hide_render = cam != side
     rear_light.hide_render = cam not in (rear, corner)
     front_light.hide_render = cam != front_edge
     profile_rim.hide_render = cam not in (case_profile, front_face)
@@ -1203,11 +1250,12 @@ if not comparison_only and keycap_kit in ('foundation', 'noire'):
     front_light.hide_render = True
     profile_rim.hide_render = True
     under_fill.hide_render = False
+    side_light.hide_render = True
     # Keep the large softbox reflection below white so the cut edges of the key read.
     rim_light.data.energy *= .18
     under_fill.data.energy *= .45
     scene.camera = underside
     scene.render.resolution_y = 870
-    prefix = noire_prefix if keycap_kit == 'noire' else 'Keycult_No2_TKL_'
+    prefix = noire_prefix if keycap_kit == 'noire' else foundation_prefix
     scene.render.filepath = str(OUT / (prefix + 'Undersida.png'))
     bpy.ops.render.render(write_still=True)
