@@ -52,6 +52,6 @@ The face renderer writes individual PNGs, atlas sheets, and a JSON index. The [b
 ## References and credits
 
 - Chassis dimensions and details come from Keycult specifications and product photography. Edge radii and mat compression are modeled estimates. [Source images](references/sources.json) · [Comparison cameras](references/comparison-cameras.json)
-- The satin anodization and polished steel are matched visually to Lightning Keyboards' finish references. The walnut uses Poly Haven texture maps graded against the TKL Walnut / Ano Black product reference. [Walnut texture credits](assets/materials/walnut/README.md)
+- The satin anodization and polished steel are matched visually to Lightning Keyboards' finish references. The walnut maps are generated at real scale, with open pores that drive color, roughness and relief. The color follows the TKL Walnut / Ano Black product image.
 - Deskmat artwork is by apiarykeyboards. The patterned mats use Oblotzky Industries artwork and NovelKeys material and edge references. [Deskmat references](references/deskmats/)
 - The Cherry-profile CAD is by Santiago Castelo and is distributed under the MIT license. [CAD source](https://github.com/endeavoursc/cherry-mx-keycaps/tree/ac20c0fc4727bacf5cf266316c70ec2b9ac17c2e) · [License](assets/Cherry-MIT.txt)

@@ -27,6 +27,10 @@ REST_REAR = 20.0
 REST_ANGLE = 8.0
 BAR_DEPTH = 23.0
 GAP = 2.0
+WALNUT_PATCH = (364.0, 91.0)
+WALNUT_PIXELS = (1024, 4096)
+WALNUT_DARK = (.292, .160, .065)
+WALNUT_LIGHT = (.390, .226, .094)
 UNIT = 19.05
 MAT_WIDTH = 965.2
 MAT_DEPTH = 400.05
@@ -490,59 +494,120 @@ def engrave_key(insert, surface_z):
                 face.material_index = len(insert.data.materials)-1
 
 
+def smooth_noise(rng, shape, cells):
+    """Gaussian-filtered noise in 0..1. Cells give the feature size in pixels (y, x)."""
+    fy = np.fft.fftfreq(shape[0])[:, None]
+    fx = np.fft.rfftfreq(shape[1])[None, :]
+    falloff = np.exp(-2*((fy*cells[0])**2 + (fx*cells[1])**2))
+    field = np.fft.irfft2(np.fft.rfft2(rng.standard_normal(shape))*falloff, s=shape)
+    return np.clip(.5 + field/field.std()*.2, 0, 1)
+
+
+def walnut_maps():
+    """Generate color and surface maps at real scale, with open pores shared by both."""
+    height, width = WALNUT_PIXELS
+    scale = width/WALNUT_PATCH[0]
+    rng = np.random.default_rng(4117)
+
+    # Slowly wandering growth layers leave broad bands and a few open cathedrals.
+    layers = smooth_noise(rng, (height, width), (15*scale, 95*scale))
+    wander = smooth_noise(rng, (height, width), (3*scale, 26*scale))
+    rings = .5 + .5*np.sin(2*math.pi*(layers*9 + wander*1.1))
+    mottle = smooth_noise(rng, (height, width), (2.6*scale, 34*scale))
+    fibers = smooth_noise(rng, (height, width), (.13*scale, 4*scale))
+    figure = np.clip(.38*rings + .62*mottle, 0, 1)
+
+    # Walnut's pores read as short, dark, sunken dashes along the grain.
+    count = 40000
+    x, y = rng.uniform(0, width, count), rng.uniform(0, height, count)
+    crowding = figure[y.astype(int), x.astype(int)]
+    keep = rng.uniform(0, 1, count) < 1.12-crowding
+    x, y = x[keep], y[keep]
+    count = len(x)
+    length = np.clip(rng.lognormal(.55, .5, count), .6, 5.5)*scale
+    half_width = rng.uniform(.03, .085, count)*scale
+    depth = rng.uniform(.3, 1, count)**2
+    tilt = rng.normal(0, .022, count)
+    pores = np.zeros((height, width), dtype=np.float32)
+    for step in np.linspace(-.5, .5, 81):
+        px = np.rint(x + length*step).astype(int) % width
+        center = y + length*step*tilt
+        row = np.floor(center).astype(int)
+        taper = np.sqrt(np.maximum(0, 1-(2*step)**2))
+        for offset in range(-2, 4):
+            distance = np.abs(row+offset-center)
+            value = depth*np.clip(half_width*taper+.5-distance, 0, 1)
+            np.maximum.at(pores, ((row+offset) % height, px), value)
+
+    dark, light = np.array(WALNUT_DARK), np.array(WALNUT_LIGHT)
+    color = dark + (light-dark)*figure[:, :, None]
+    color *= (1 + .30*(fibers-.5))[:, :, None]
+    color *= 1 - pores[:, :, None]*np.array([.52, .57, .60])
+    # Red drives roughness and green drives relief.
+    surface = np.zeros((height, width, 3))
+    surface[:, :, 0] = .52 + .30*(fibers-.5) + .16*(.5-figure) + .42*pores
+    surface[:, :, 1] = .80 + .22*(fibers-.5) - .75*pores
+
+    images = []
+    for name, pixels, space in [('Walnut | color and open pores', color, 'sRGB'),
+                                ('Walnut | roughness (R) and pore relief (G)', surface, 'Non-Color')]:
+        rgba = np.ones((height, width, 4), dtype=np.float32)
+        rgba[:, :, :3] = np.clip(pixels, 0, 1)
+        image = bpy.data.images.new(name, width, height, alpha=False)
+        image.colorspace_settings.name = space
+        image.pixels.foreach_set(rgba.ravel())
+        image.pack()
+        images.append(image)
+    return images
+
+
 def walnut_material():
-    mat = material('Walnut | mapped natural grain and satin finish', (.10, .049, .022), .46)
+    mat = material('Walnut | open pores and matte oiled finish', (.17, .073, .024), .6)
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     shader = nodes.get('Principled BSDF')
-    shader.inputs['Specular IOR Level'].default_value = .23
-    shader.inputs['Coat Weight'].default_value = .035
-    shader.inputs['Coat Roughness'].default_value = .55
+    shader.inputs['Specular IOR Level'].default_value = .22
     coords = nodes.new('ShaderNodeTexCoord')
-
-    def texture(filename, label, colorspace):
-        node = nodes.new('ShaderNodeTexImage')
-        node.label = label
-        node.image = bpy.data.images.load(str(ROOT / 'assets' / 'materials' / 'walnut' / filename))
-        node.image.colorspace_settings.name = colorspace
-        node.image.pack()
-        node.extension = 'EXTEND'
+    color, surface = (nodes.new('ShaderNodeTexImage') for _ in range(2))
+    color.image, surface.image = walnut_maps()
+    for node in (color, surface):
+        node.interpolation = 'Cubic'
         links.new(coords.outputs['UV'], node.inputs['Vector'])
-        return node.outputs['Color']
-
-    tone = nodes.new('ShaderNodeHueSaturation')
-    tone.inputs['Hue'].default_value = .485
-    tone.inputs['Saturation'].default_value = 1.17
-    tone.inputs['Value'].default_value = .42
-    links.new(texture('base-color.jpg', 'Natural walnut color and pores', 'sRGB'), tone.inputs['Color'])
-    links.new(tone.outputs['Color'], shader.inputs['Base Color'])
+    links.new(color.outputs['Color'], shader.inputs['Base Color'])
+    channels = nodes.new('ShaderNodeSeparateColor')
+    links.new(surface.outputs['Color'], channels.inputs['Color'])
 
     roughness = nodes.new('ShaderNodeMapRange')
-    roughness.inputs['To Min'].default_value = .43
-    roughness.inputs['To Max'].default_value = .66
-    links.new(texture('roughness.jpg', 'Grain-dependent finish', 'Non-Color'), roughness.inputs['Value'])
+    roughness.inputs['To Min'].default_value = .34
+    roughness.inputs['To Max'].default_value = .92
+    links.new(channels.outputs['Red'], roughness.inputs['Value'])
     links.new(roughness.outputs['Result'], shader.inputs['Roughness'])
 
     bump = nodes.new('ShaderNodeBump')
-    bump.inputs['Strength'].default_value = .58
-    bump.inputs['Distance'].default_value = .00010
-    links.new(texture('height.jpg', 'Fine pore relief', 'Non-Color'), bump.inputs['Height'])
+    bump.inputs['Strength'].default_value = .75
+    bump.inputs['Distance'].default_value = .00012
+    links.new(channels.outputs['Green'], bump.inputs['Height'])
     links.new(bump.outputs['Normal'], shader.inputs['Normal'])
     return mat
 
 
 def map_wrist_grain(body):
     uv = body.data.uv_layers.new(name='Walnut grain | along the wrist rest')
+    patch_x, patch_y = WALNUT_PATCH
     for face in body.data.polygons:
         if face.material_index != 1:
             continue
         end_face = abs(face.normal.x) > .58
+        rear_face = not end_face and abs(face.normal.y) > .58
         for index in face.loop_indices:
             vertex = body.data.vertices[body.data.loops[index].vertex_index]
-            x, y, z = vertex.co
-            # The source grain follows V. Use a short patch across the
-            # beveled ends so its long fibers don't run up the end faces.
-            u = .274 + (y + .044 + (0 if end_face else .30*z)) / .46
-            v = .66 + z / .15 + (y + .044) / .31 if end_face else .37 + x / .63
+            x, y, z = (axis*1000 for axis in vertex.co)
+            if end_face:
+                # Compress the grain on the ends so the pores read as cut fibers.
+                u, v = .5 + 2.6*y/patch_x, z/patch_y
+            else:
+                # Fold the grain over the rear edge without stretching it.
+                u = .5 + x/patch_x
+                v = (y + REST_DEPTH + (REST_REAR-z if rear_face else 0))/patch_y
             uv.data[index].uv = (u, v)
 
 
@@ -634,7 +699,7 @@ bpy.data.texts.new('Cherry CAD license').write((ROOT / 'assets' / 'Cherry-MIT.tx
 scene['Foot assumptions (mm)'] = 'Keyboard 1.75 mm free height, 1.15 mm into wool. Rest pads 0.9 mm free height, 0.4 mm into wool. Rounded foot seats and placement inferred from underside photos.'
 scene['Keyboard reference'] = 'https://resources.keycult.com/specs_no_2_tkl.html'
 scene['Wrist rest reference'] = 'https://novelkeys.com/products/keycult-wrist-rests-r2'
-scene['Walnut texture source'] = 'https://polyhaven.com/a/walnut_veneer'
+scene['Walnut texture source'] = 'Generated pore and grain maps, matched to the NovelKeys wrist rest images'
 scene['Wrist rest bar nominal depth (mm)'] = BAR_DEPTH
 scene['Wrist rest bar note'] = 'Approximate top seam traced from the published drawing. Internal joint omitted.'
 scene['Gap (mm)'] = GAP
