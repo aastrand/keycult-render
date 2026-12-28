@@ -75,6 +75,7 @@ REAR_JOIN_HEIGHT = 15.2
 REAR_WALL_DRAFT = 2.35
 REAR_UNDERSIDE_BREAK = 122.0
 REAR_UNDERSIDE_RISE = 3.0
+REAR_UNDERSIDE_BLEND = 4.0
 SIDE_BEVEL_INSETS = [3.1, 2.50, 2.18, 1.71, 1.19, .66, .23, 0]
 SIDE_FRONT_UPPER_WALL = 9.0
 SIDE_REAR_UPPER_WALL = 11.0
@@ -195,7 +196,7 @@ def flat_prism(name, profile, lower, upper, mat=None):
                  [(x, y, upper) for x, y in profile], mat)
 
 
-def outline(x0, x1, y0, y1, radius, seam=None, steps=7):
+def outline(x0, x1, y0, y1, radius, seam=None, steps=7, stations=()):
     points = []
     corners = [
         (x1-radius, y0+radius, -90), (x1-radius, y1-radius, 0),
@@ -205,37 +206,64 @@ def outline(x0, x1, y0, y1, radius, seam=None, steps=7):
         for i in range(steps+1):
             angle = math.radians(start + i * 90 / steps)
             points.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
-        if seam is not None and corner in (0, 2):
-            points.append((x1 if corner == 0 else x0, seam))
+        if corner in (0, 2):
+            edge_stations = (seam,) if seam is not None else stations
+            if corner == 0:
+                points.extend((x1, y) for y in edge_stations)
+            else:
+                points.extend((x0, y) for y in reversed(edge_stations))
     return points
 
 
-def shell(name, rings, materials, seam_positions=None, lower_break=None):
-    n = len(rings[0])
+def shell(name, rings, materials, seam_positions=None, lower_breaks=()):
+    vertices = []
+    vertex_indices = []
+    extra_breaks = set(lower_breaks[1:])
+    for level, ring in enumerate(rings):
+        indices = {}
+        for i, point in enumerate(ring):
+            if level and point[1] in extra_breaks:
+                continue
+            indices[i] = len(vertices)
+            vertices.append(metres(point))
+        vertex_indices.append(indices)
     faces = []
     indices = []
 
     def cap(layer, reverse):
-        start = layer*n
         seam = None if seam_positions is None else seam_positions[layer]
-        if layer == 0 and lower_break is not None:
-            seam = lower_break
+        if layer == 0 and lower_breaks:
+            boundaries = (-math.inf, *lower_breaks, math.inf)
+            for low, high in zip(boundaries, boundaries[1:]):
+                face = [index for i, index in vertex_indices[layer].items()
+                        if low <= rings[layer][i][1] <= high]
+                faces.append(tuple(reversed(face)))
+                indices.append(0)
+            return
         for material_index in range(1 if seam is None else 2):
-            face = [start+i for i, (_, y, _) in enumerate(rings[layer])
-                    if seam is None or y == seam or (y > seam) == bool(material_index)]
+            face = [index for i, index in vertex_indices[layer].items()
+                    if seam is None or rings[layer][i][1] == seam
+                    or (rings[layer][i][1] > seam) == bool(material_index)]
             faces.append(tuple(reversed(face)) if reverse else tuple(face))
             indices.append(material_index if seam_positions is not None else 0)
 
     cap(0, True)
     for layer in range(len(rings)-1):
-        for i in range(n):
-            j = (i+1) % n
-            faces.append((layer*n+i, layer*n+j, (layer+1)*n+j, (layer+1)*n+i))
+        low, high = vertex_indices[layer:layer+2]
+        loop = tuple(high)
+        for i, j in zip(loop, (*loop[1:], loop[0])):
+            # Only the bottom needs the extra facet segments. Join them into
+            # the original side panels without subdividing the switch deck.
+            span = [index for k, index in low.items()
+                    if (i <= k <= j if i < j else k >= i or k <= j)]
+            if j < i:
+                span = span[1:] + span[:1]
+            faces.append((*span, high[j], high[i]))
             y_pair = rings[layer][i][1], rings[layer][j][1]
             indices.append(int(seam_positions is not None and sum(y_pair)/2 > seam_positions[layer]))
     cap(len(rings)-1, False)
     mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata([metres(point) for ring in rings for point in ring], [], faces)
+    mesh.from_pydata(vertices, [], faces)
     mesh.update()
     for mat in materials:
         mesh.materials.append(mat)
@@ -325,13 +353,17 @@ def side_shoulder_height(y):
 
 def keyboard_case(mat):
     half = KEYBOARD_WIDTH/2
+    lower_breaks = tuple(REAR_UNDERSIDE_BREAK + REAR_UNDERSIDE_BLEND * step / 12
+                         for step in range(13))
+    rear_slope = REAR_UNDERSIDE_RISE / (KEYBOARD_DEPTH - REAR_UNDERSIDE_BREAK
+                                      - REAR_UNDERSIDE_BLEND / 2)
     rings = []
     for (height, side, radius), side_inset, front_inset in zip(
             LOWER_CASE_PROFILE, SIDE_BEVEL_INSETS, FRONT_LOWER_INSETS, strict=True):
         rise_fraction = height / LOWER_CASE_PROFILE[-1][0]
         ring = []
         for x, y in outline(-half+side, half-side, front_inset, KEYBOARD_DEPTH,
-                            radius, REAR_UNDERSIDE_BREAK):
+                            radius, stations=lower_breaks):
             # Ease the side taper into the shorter front and rear profiles.
             side_weight = (abs(x) - (half-side-radius)) / radius
             side_weight = min(1.0, max(0.0, side_weight))
@@ -350,7 +382,7 @@ def keyboard_case(mat):
         deck_front = FRONT_TOP_RECESS+inset
         deck_rear = KEYBOARD_DEPTH-inset
         for x, y in outline(-half+inset, half-inset, deck_front, deck_rear,
-                            2.56-inset, REAR_UNDERSIDE_BREAK):
+                            2.56-inset, stations=lower_breaks):
             normalized_depth = (y-deck_front)/(deck_rear-deck_front)
             deck_height = FEET + CASE_FRONT + (CASE_REAR-CASE_FRONT)*normalized_depth
             ring.append((x, y, deck_height-drop))
@@ -372,15 +404,15 @@ def keyboard_case(mat):
             setback = REAR_WALL_DRAFT * wall_rise / (CASE_REAR-2.0)
             y -= rear_blend*setback
             if level < deck_index:
-                # The support plane ends at the rear facet. Lift the adjacent
-                # lower rings together so the sides and return meet cleanly.
-                ramp = max(0, (y-REAR_UNDERSIDE_BREAK) /
-                           (KEYBOARD_DEPTH-REAR_UNDERSIDE_BREAK))
+                # Blend from zero slope into the rear facet without a crease.
+                run = max(0, y - REAR_UNDERSIDE_BREAK)
+                blend = min(run, REAR_UNDERSIDE_BLEND)
+                ramp = rear_slope * (run - blend + blend**2 / (2 * REAR_UNDERSIDE_BLEND))
                 weight = max(0, 1-(z-FEET)/REAR_JOIN_HEIGHT)
-                z += REAR_UNDERSIDE_RISE * ramp * weight
+                z += ramp * weight
             ring[i] = (x, y, z)
     return shell('No. 2 TKL | continuous chassis envelope', rings, [mat],
-                 lower_break=REAR_UNDERSIDE_BREAK)
+                 lower_breaks=lower_breaks)
 
 
 def rear_reveal(name, half_width, lower, seam, radius, front_y, back_y):
@@ -1189,7 +1221,7 @@ scene['Edge geometry'] = 'The rounded front shoulder is about 12 mm above the un
 scene['Raw profile reference'] = 'https://keycult.com/products/no-2-tkl-raw-edition'
 scene['Rear reference'] = 'https://keycult.com/pages/no-2-build-log and Keycult No. 2/TKL Rev. 2 Matte Black & Blue Waves product photos.'
 scene['Rear revisions'] = 'The rear wall leans forward by about 2.35 mm at the deck. Aluminum and stainless steel share this plane, and the USB-C counterbore crosses their join. The draft is estimated from photographs.'
-scene['Underside'] = 'A flat support plane transitions into a 3 mm rise over the final 21 mm to the heel. The polished base is inset behind the aluminum side rails. The facet and feet are estimated from the NovelKeys configurator and Keycult Rev. 2 underside photos.'
+scene['Underside'] = 'A flat support plane blends over 4 mm into the rear facet, rising 3 mm in total over the final 21 mm to the heel. The inset baseplate profile is estimated from Keycult references.'
 scene['Stainless steel finish reference'] = 'https://novelkeys.com/products/keycult-no-2-tkl'
 scene['Underside contour reference'] = 'https://keycult.com/products/no-2-rev-2-waves'
 scene['Lighting'] = 'Directional broad key, low fill and edge light over a seamless graphite floor.'
@@ -1226,9 +1258,46 @@ def softbox(name, xyz, target, watts, width, depth):
     return obj
 
 
+def underside_reflector():
+    # A graduated card spans the reflections of both the base and its bend.
+    # Only glossy rays see it, so it leaves the camera and desk lighting free.
+    bpy.ops.mesh.primitive_plane_add(size=1, location=metres((-270, 410, 113)),
+                                     rotation=(math.pi / 2, 0, 0))
+    card = bpy.context.object
+    card.name = 'Underside only | graduated reflection card'
+    card.scale = (.76, .35, 1)
+    card.visible_camera = False
+    card.visible_diffuse = False
+    card.visible_shadow = False
+    card.hide_render = True
+    card.hide_viewport = True
+
+    mat = bpy.data.materials.new('Studio | graduated steel reflection')
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    nodes.remove(nodes.get('Principled BSDF'))
+    uv = nodes.new('ShaderNodeTexCoord')
+    axis = nodes.new('ShaderNodeVectorMath')
+    axis.operation = 'DOT_PRODUCT'
+    axis.inputs[1].default_value = (.78, .22, 0)
+    fade = nodes.new('ShaderNodeMapRange')
+    fade.interpolation_type = 'SMOOTHERSTEP'
+    fade.inputs['From Min'].default_value = .30
+    fade.inputs['From Max'].default_value = .64
+    fade.inputs['To Min'].default_value = .72
+    fade.inputs['To Max'].default_value = 5.8
+    emission = nodes.new('ShaderNodeEmission')
+    links.new(uv.outputs['UV'], axis.inputs[0])
+    links.new(axis.outputs['Value'], fade.inputs['Value'])
+    links.new(fade.outputs['Result'], emission.inputs['Strength'])
+    links.new(emission.outputs['Emission'], nodes.get('Material Output').inputs['Surface'])
+    card.data.materials.append(mat)
+    return card
+
+
 softbox('Key | soft directional light', (-270, -140, 320), (0, 20, 0), 21, .33, .24)
 softbox('Fill | low neutral bounce', (300, 30, 275), (0, 25, 18), 4, .44, .40)
-rim_light = softbox('Rim | soft edge light', (60, 310, 235), (0, 50, 25), 7, .37, .13)
+softbox('Rim | soft edge light', (60, 310, 235), (0, 50, 25), 7, .37, .13)
 softbox('Low grazing light for wool and edge breaks', (385, -100, 145), (0, 0, 12), 1.4, .22, .10)
 profile_light = softbox('Rear corner only | broad fill', (520, -22, 85), (0, 36, 20), 11, .38, .20)
 profile_light.hide_render = True
@@ -1242,13 +1311,7 @@ rear_light.hide_viewport = True
 front_light = softbox('Wrist chamfer only | grazing strip', (165, -210, 135), (145, -58, 13), 4, .26, .065)
 front_light.hide_render = True
 front_light.hide_viewport = True
-under_fill = softbox('Underside only | narrow edge fill', (235, 119, 310), (33, 68, 18), 4, .31, .12)
-under_fill.hide_render = True
-under_fill.hide_viewport = True
-under_plate = softbox('Underside only | broad reflection', (-250, 365, 410),
-                      (-22, 76, 43), 1.7, .39, .24)
-under_plate.hide_render = True
-under_plate.hide_viewport = True
+under_plate = underside_reflector()
 
 
 def camera(name, xyz, target, scale, rotation=None, lens=None):
@@ -1278,7 +1341,8 @@ rear = camera('06 | Rear stainless baseplate and USB-C', (308, 490, 166), (1, 86
 front_edge = camera('07 | Wrist engraving, chamfer and stepped joint', (245, -250, 140), (123, -37, 12), 200, lens=72)
 case_profile = camera('08 | Low front and side chassis profile', (300, -470, 105), (0, 55, 18), 440, lens=46)
 corner = camera('09 | Low rear corner reference', (295, 251, 78), (69, 108, 20), 440, lens=38)
-underside = camera('10 | Stainless underside and rear bend', (150, -88, 510), (0, 70, 26), 550)
+underside = camera('10 | Stainless underside on edge', (210, 600, 156),
+                   (0, 48, 73), 465, lens=49)
 full_mat = camera('11 | Full desk mat and keyboard', (0, mat_center_y, 950),
                   (0, mat_center_y, 0), 1045, (0, 0, 0))
 front_face = camera('12 | Direct front profile', (0, -530, 145), (0, 38, 19), 410)
@@ -1376,9 +1440,9 @@ for cam, name, height in views:
     bpy.ops.render.render(write_still=True)
 
 if not comparison_only and keycap_kit in ('foundation', 'noire'):
-    # Flip the assembled keyboard onto its keycaps to match the underside photos.
-    keyboard_contact.rotation_euler.x = math.pi - math.atan2(CASE_REAR-CASE_FRONT, KEYBOARD_DEPTH)
-    keyboard_contact.location = metres((0, KEYBOARD_DEPTH, 0))
+    # Stand the board on its long front edge so the baseplate reflects the studio.
+    keyboard_contact.rotation_euler.x = math.pi / 2
+    keyboard_contact.location = metres((0, 64, 0))
     bpy.context.view_layer.update()
     footprint_z = min((obj.matrix_world @ Vector(vertex)).z
                       for obj in keyboard_contact.children_recursive if obj.type == 'MESH'
@@ -1388,12 +1452,13 @@ if not comparison_only and keycap_kit in ('foundation', 'noire'):
         part.hide_render = True
     front_light.hide_render = True
     profile_rim.hide_render = True
-    under_fill.hide_render = False
+    profile_light.hide_render = True
+    rear_light.hide_render = True
     under_plate.hide_render = False
     side_light.hide_render = True
-    # Keep the large softbox reflection below white so the cut edges of the key read.
-    rim_light.data.energy *= .18
-    under_fill.data.energy *= .45
+    for light in scene.objects:
+        if light.type == 'LIGHT':
+            light.visible_glossy = False
     scene.camera = underside
     scene.render.resolution_y = 870
     prefix = noire_prefix if keycap_kit == 'noire' else foundation_prefix
