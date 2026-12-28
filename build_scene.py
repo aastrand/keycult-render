@@ -490,52 +490,60 @@ def engrave_key(insert, surface_z):
                 face.material_index = len(insert.data.materials)-1
 
 
-def grain(mat):
+def walnut_material():
+    mat = material('Walnut | mapped natural grain and satin finish', (.10, .049, .022), .46)
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     shader = nodes.get('Principled BSDF')
-    shader.inputs['Specular IOR Level'].default_value = .18
-    shader.inputs['Coat Weight'].default_value = .025
-    shader.inputs['Coat Roughness'].default_value = .45
+    shader.inputs['Specular IOR Level'].default_value = .23
+    shader.inputs['Coat Weight'].default_value = .035
+    shader.inputs['Coat Roughness'].default_value = .55
     coords = nodes.new('ShaderNodeTexCoord')
 
-    def fibers(stretch_by, scale, detail, distortion):
-        stretch = nodes.new('ShaderNodeVectorMath')
-        stretch.operation = 'MULTIPLY'
-        stretch.inputs[1].default_value = stretch_by
-        links.new(coords.outputs['Generated'], stretch.inputs[0])
-        noise = nodes.new('ShaderNodeTexNoise')
-        noise.inputs['Scale'].default_value = scale
-        noise.inputs['Detail'].default_value = detail
-        noise.inputs['Distortion'].default_value = distortion
-        links.new(stretch.outputs['Vector'], noise.inputs['Vector'])
-        return noise.outputs['Fac']
+    def texture(filename, label, colorspace):
+        node = nodes.new('ShaderNodeTexImage')
+        node.label = label
+        node.image = bpy.data.images.load(str(ROOT / 'assets' / 'materials' / 'walnut' / filename))
+        node.image.colorspace_settings.name = colorspace
+        node.image.pack()
+        node.extension = 'EXTEND'
+        links.new(coords.outputs['UV'], node.inputs['Vector'])
+        return node.outputs['Color']
 
-    field = fibers((3.0, 10.0, 2.6), 2.05, 3, 1.3)
-    streaks = fibers((10.0, 85.0, 16.0), 2.5, 2.5, 1.2)
-    pores = fibers((78.0, 420.0, 62.0), 2.55, 2.2, .38)
-    combine = nodes.new('ShaderNodeMixRGB')
-    combine.inputs[0].default_value = .58
-    links.new(field, combine.inputs[1])
-    links.new(streaks, combine.inputs[2])
-    color_nodes = nodes.new('ShaderNodeValToRGB')
-    ramp = color_nodes.color_ramp
-    ramp.elements[0].position = .22
-    ramp.elements[0].color = (.018, .006, .0034, 1)
-    ramp.elements[1].position = .78
-    ramp.elements[1].color = (.092, .039, .017, 1)
-    ramp.elements.new(.50).color = (.048, .018, .0076, 1)
-    links.new(combine.outputs[0], color_nodes.inputs[0])
-    links.new(color_nodes.outputs[0], shader.inputs['Base Color'])
+    tone = nodes.new('ShaderNodeHueSaturation')
+    tone.inputs['Hue'].default_value = .485
+    tone.inputs['Saturation'].default_value = 1.17
+    tone.inputs['Value'].default_value = .42
+    links.new(texture('base-color.jpg', 'Natural walnut color and pores', 'sRGB'), tone.inputs['Color'])
+    links.new(tone.outputs['Color'], shader.inputs['Base Color'])
+
     roughness = nodes.new('ShaderNodeMapRange')
-    roughness.inputs['To Min'].default_value = .39
-    roughness.inputs['To Max'].default_value = .62
-    links.new(streaks, roughness.inputs['Value'])
+    roughness.inputs['To Min'].default_value = .43
+    roughness.inputs['To Max'].default_value = .66
+    links.new(texture('roughness.jpg', 'Grain-dependent finish', 'Non-Color'), roughness.inputs['Value'])
     links.new(roughness.outputs['Result'], shader.inputs['Roughness'])
+
     bump = nodes.new('ShaderNodeBump')
-    bump.inputs['Strength'].default_value = .25
-    bump.inputs['Distance'].default_value = .00007
-    links.new(pores, bump.inputs['Height'])
-    links.new(bump.outputs[0], shader.inputs['Normal'])
+    bump.inputs['Strength'].default_value = .58
+    bump.inputs['Distance'].default_value = .00010
+    links.new(texture('height.jpg', 'Fine pore relief', 'Non-Color'), bump.inputs['Height'])
+    links.new(bump.outputs['Normal'], shader.inputs['Normal'])
+    return mat
+
+
+def map_wrist_grain(body):
+    uv = body.data.uv_layers.new(name='Walnut grain | along the wrist rest')
+    for face in body.data.polygons:
+        if face.material_index != 1:
+            continue
+        end_face = abs(face.normal.x) > .58
+        for index in face.loop_indices:
+            vertex = body.data.vertices[body.data.loops[index].vertex_index]
+            x, y, z = vertex.co
+            # The source grain follows V. Use a short patch across the
+            # beveled ends so its long fibers don't run up the end faces.
+            u = .274 + (y + .044 + (0 if end_face else .30*z)) / .46
+            v = .66 + z / .15 + (y + .044) / .31 if end_face else .37 + x / .63
+            uv.data[index].uv = (u, v)
 
 
 def felt_fiber_tile():
@@ -626,6 +634,7 @@ bpy.data.texts.new('Cherry CAD license').write((ROOT / 'assets' / 'Cherry-MIT.tx
 scene['Foot assumptions (mm)'] = 'Keyboard 1.75 mm free height, 1.15 mm into wool. Rest pads 0.9 mm free height, 0.4 mm into wool. Rounded foot seats and placement inferred from underside photos.'
 scene['Keyboard reference'] = 'https://resources.keycult.com/specs_no_2_tkl.html'
 scene['Wrist rest reference'] = 'https://novelkeys.com/products/keycult-wrist-rests-r2'
+scene['Walnut texture source'] = 'https://polyhaven.com/a/walnut_veneer'
 scene['Wrist rest bar nominal depth (mm)'] = BAR_DEPTH
 scene['Wrist rest bar note'] = 'Approximate top seam traced from the published drawing. Internal joint omitted.'
 scene['Gap (mm)'] = GAP
@@ -719,8 +728,7 @@ def cap_style(label, foundation_mat):
     return foundation_mat, cap_b if foundation_mat == cap_a else cap_a
 
 
-wood = material('Walnut | provisional grain', (0.15, 0.062, 0.026), 0.44)
-grain(wood)
+wood = walnut_material()
 black_bar = black_anodized_aluminum('Bar | satin black anodized aluminum', .008)
 wool = material('Deskmat | dense anthracite merino felt', (.015, .015, .0145), .98)
 wool_texture(wool)
@@ -1075,6 +1083,7 @@ for vertex in mark.data.vertices:
     vertex.co = metres((mark_x-.35*x, y, surface_z+.4*z))
 mark.data.update()
 subtract(body, mark)
+map_wrist_grain(body)
 rest_parts = [body]
 for x0, y0 in [(-161, rest_y0 + 8), (140, rest_y0 + 8), (-161, rest_y1 - 15), (140, rest_y1 - 15)]:
     pad = level_box('Wrist rest | anti-slip pad (assumed)', x0, x0 + 21, y0, y0 + 7, -REST_FEET, .06, rubber)
