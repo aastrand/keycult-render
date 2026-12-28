@@ -1,0 +1,111 @@
+{
+  "chassis/novelkeys-black-wk-above.jpg": {
+    "source": "https://novelkeys.com/products/keycult-no-2-tkl",
+    "note": "Composited from the official transparent configurator layers for black WK and polished stainless steel."
+  },
+  "chassis/novelkeys-black-wk-underside.jpg": {
+    "source": "https://novelkeys.com/products/keycult-no-2-tkl",
+    "note": "Composited from the official transparent configurator layers for black WK and polished stainless steel."
+  },
+  "chassis/novelkeys-polished-stainless-bottom.png": {
+    "source": "https://novelkeys.com/cdn/shop/files/No2TKL_Underside_Bottom_Stainless_Steel_Mirror.png?v=1765564917"
+  },
+  "chassis/lightning-polished-steel-side.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/dfef298b-184d-485f-b4af-b2fc2c1f69ac/LXI03387+1.jpg?format=1500w"
+  },
+  "chassis/lightning-polished-steel-rear-corner.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/e309bf3d-1431-49f1-81ba-1c14a706e6d1/LXI03383+1.jpg?format=1500w"
+  },
+  "chassis/lightning-polished-steel-front.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/19288b61-508e-4cf2-9814-40a525aedad9/LXI03385+1.jpg?format=1500w"
+  },
+  "chassis/lightning-polished-steel-engraving.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/fba8842c-aa71-47ed-98c4-90032ae7a215/LXI03397.jpg?format=1500w"
+  },
+  "chassis/keycult-raw-underside-oblique.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/0015/5084/3975/files/F9869E09-47BD-4543-BA67-CDAF35F9EA6D_4_5005_c.jpg?v=1740754779"
+  },
+  "chassis/keycult-raw-underside-corner.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/0015/5084/3975/files/DSC_3711.jpg?v=1740754779"
+  },
+  "chassis/keycult-raw-usb-c-corner.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/0015/5084/3975/files/DSC_3709.jpg?v=1740754779"
+  },
+  "chassis/keycult-raw-rear-transition.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/0015/5084/3975/files/596190B3-E111-414F-B30F-A2F8D353D27F_4_5005_c.jpg?v=1740754779"
+  },
+  "chassis/keycult-rev2-blue-waves-rear.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/0015/5084/3975/products/MatteBlack-WavesBlue-3.jpg?v=1656085562"
+  },
+  "chassis/keycult-rev2-blue-waves-underside.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/0015/5084/3975/products/MatteBlack-WavesBlue-4.jpg?v=1656085562"
+  },
+  "chassis/keycult-classic-stainless-underside.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/0015/5084/3975/products/No._2_teaser_stainless_4-3.jpg?v=1555873666"
+  },
+  "chassis/lightning-rev2-blue-hammertone-underside-sidewall.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/35be50d8-9ab2-4093-8d53-f6360345f82a/LXI05632.jpg",
+    "note": "Blue anodized case is a form reference for the sidewall and the inset baseplate."
+  },
+  "chassis/lightning-rev2-blue-hammertone-upper-corner.jpg": {
+    "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/9ab9538c-483e-4656-9e96-a196871a620a/LXI05635.jpg",
+    "note": "Blue anodized case is a form reference for the sidewall and the inset baseplate."
+  },
+  "wrist-rest/novelkeys-r2-tkl-walnut-ano-black.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/3099/8088/files/Keycult_Wristrest_TKL_Sample_Walnut_Black_591fe506-c953-446f-a610-d0b5abf86db6.jpg?v=1796996026"
+  },
+  "wrist-rest/novelkeys-r2-tkl-dimensions.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/3099/8088/files/Keycult_Wristrest_TKL_Technical_Drawing.jpg?v=1796951476"
+  },
+  "wrist-rest/novelkeys-r2-tkl-walnut-red.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/3099/8088/files/Keycult_Wristrest_TKL_Sample_Walnut_Red_be3ed76d-c480-4979-8320-d02ddade2e1f.jpg?v=1796996026"
+  },
+  "wrist-rest/novelkeys-r2-tkl-walnut-brass.jpg": {
+    "source": "https://cdn.shopify.com/s/files/1/3099/8088/files/Keycult_Wristrest_TKL_Sample_Walnut_Brass_c0a8f5ad-373d-492a-9509-79bbb93d6829.jpg?v=1796996026"
+  },
+  "keycap-kits/foundation-base.png": {
+    "source": "https://cdn.shopify.com/s/files/1/3099/8088/files/CYL_Base.png?v=1767110388"
+  },
+  "keycap-kits/foundation-accents.png": {
+    "source": "https://cdn.shopify.com/s/files/1/3099/8088/files/CYL_Accents.png?v=1767110388"
+  },
+  "keycap-kits/foundation-intl.png": {
+    "source": "https://www.gmk.net/shop/media/6b/6d/7f/1773324328/GMK%20CYL%20Foundation%20R2%20International%20Kit.png?ts=1773324359"
+  },
+  "keycap-kits/dual-base.png": {
+    "source": "https://cdn.shopify.com/s/files/1/0054/0878/4458/products/01_DS2_StandardDark.png?v=1707410304"
+  },
+  "keycap-kits/dual-intl.png": {
+    "source": "https://cdn.shopify.com/s/files/1/0054/0878/4458/products/10_DS2_InternationalDark.png?v=1748456153"
+  },
+  "keycap-kits/dual-novelty.png": {
+    "source": "https://cdn.shopify.com/s/files/1/0054/0878/4458/products/03_DS2_NoveltyDark.png?v=1748360278"
+  },
+  "keycap-kits/dual-accent.png": {
+    "source": "https://cdn.shopify.com/s/files/1/0054/0878/4458/products/04_DS2_AccentDark.png?v=1748360278"
+  },
+  "keycap-kits/noire_tklbase.png": {
+    "source": "https://novelkeys.com/products/gmk-cyl-noire-keycaps",
+    "note": "Native vendor image used by the original tracer. Its PNG filename is retained for reproducible metadata."
+  },
+  "keycap-kits/gmk4.jpg": {
+    "source": "https://www.gmk.net/shop/en/gmk-cyl-noire-r2-keycaps/gmk10123.4",
+    "note": "Native International kit image. Its filename is retained for reproducible metadata."
+  },
+  "deskmats/oblotzky-diffraction.jpg": {
+    "source": "https://oblotzky.industries/products/gmk-cyl-noire"
+  },
+  "deskmats/oblotzky-disintegration.jpg": {
+    "source": "https://oblotzky.industries/products/gmk-cyl-noire"
+  },
+  "deskmats/novelkeys-diffraction.jpg": {
+    "source": "https://novelkeys.com/products/noire-deskpad"
+  },
+  "deskmats/novelkeys-disintegration.jpg": {
+    "source": "https://novelkeys.com/products/noire-deskpad"
+  },
+  "keycap-kits/gmk-standard-colors.pdf": {
+    "source": "https://www.gmk.net/fileadmin/user_upload/faq/GMK_Farbcodes_Standardfarben.pdf",
+    "note": "Manufacturer RGB swatch table retained alongside the native vendor art."
+  }
+}
