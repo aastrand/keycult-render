@@ -25,7 +25,9 @@ const options = {
     'dualshot-meka': 'Dualshot Meka', 'dualshot-console': 'Dualshot Console',
     'geo-8008': 'Geo 8008', 'geo-bl00': 'Geo BL00', 'hypno-8008': 'Hypno 8008', 'hypno-bl00': 'Hypno BL00',
     'metropolis-standard': 'Metropolis Standard', 'metropolis-midnight': 'Metropolis Midnight',
-    godspeed: 'Godspeed v2 Dark', nasa: 'NASA White Logotype', mizu: 'Mizu Full Moon' },
+    'hexagon-light': 'Hexagon Light',
+    godspeed: 'Godspeed v2 Dark', nasa: 'NASA White Logotype', mizu: 'Mizu Full Moon',
+    'solid-black': 'Black', 'solid-white': 'White', 'solid-beige': 'Beige', 'solid-grey': 'Grey' },
   top: ['black', 'gold', 'blue', 'red', 'silver', 'white'],
   bottom: ['steel', 'brass', 'copper', 'black', 'blue', 'purple', 'orange', 'red', 'teal'],
   pattern: { plain: 'Plain', horizontal: 'Horizontal', vertical: 'Vertical', envelope: 'Envelope' },
@@ -41,8 +43,13 @@ const matGroups = [
   ['Dualshot', ['dualshot-meka', 'dualshot-console']],
   ['80082', ['geo-8008', 'geo-bl00', 'hypno-8008', 'hypno-bl00']],
   ['Metropolis', ['metropolis-standard', 'metropolis-midnight']],
-  ['Other', ['godspeed', 'nasa', 'mizu']],
+  ['Solids', ['solid-black', 'solid-white', 'solid-beige', 'solid-grey']],
+  ['Other', ['hexagon-light', 'godspeed', 'nasa', 'mizu']],
 ];
+const solidMats = {
+  'solid-black': 0x171719, 'solid-white': 0xf5f5f5,
+  'solid-beige': 0xcbbba1, 'solid-grey': 0x78797b,
+};
 const byMesh = object => object.userData.name ?? object.name;
 const anodized = key => aluminum[key]?.[1];
 
@@ -205,6 +212,10 @@ export function configureVariants({ panel, summary, status, model, records, mat,
     return { material, black: material.color.clone() };
   });
   const nativeMat = mat.material.map;
+  const matEdges = [
+    ['black cloth binding', .86], ['black edge stitching', .95],
+  ].flatMap(([name, brightness]) => [...new Set(meshesWith(model, name).map(mesh => mesh.material))]
+    .map(material => ({ color: material.color, original: material.color.clone(), brightness })));
   const caps = keyedMeshes(records[0].mesh);
   const originalCaps = new Map([...caps].map(([key, mesh]) =>
     [key, { material: mesh.material, geometry: mesh.geometry, children: [...mesh.children] }]));
@@ -237,14 +248,31 @@ export function configureVariants({ panel, summary, status, model, records, mat,
     return kits.get(name);
   }
   function getMat(name) {
-    if (!mats.has(name)) mats.set(name, textureLoader.loadAsync(asset(`mats/${name}.jpg`)).then(texture => {
-      texture.colorSpace = THREE.SRGBColorSpace;
+    if (!mats.has(name)) mats.set(name, loadMat(name).catch(error => { mats.delete(name); throw error; }));
+    return mats.get(name);
+  }
+  async function loadMat(name) {
+    const shade = solidMats[name];
+    const texture = shade === undefined
+      ? await textureLoader.loadAsync(asset(`mats/${name}.jpg`))
+      : new THREE.DataTexture(Uint8Array.of(shade >> 16, (shade >> 8) & 255, shade & 255, 255), 1, 1);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    if (shade === undefined) {
       texture.flipY = nativeMat.flipY;
       texture.anisotropy = nativeMat.anisotropy;
-      texture.needsUpdate = true;
-      return texture;
-    }).catch(error => { mats.delete(name); throw error; }));
-    return mats.get(name);
+    }
+    texture.needsUpdate = true;
+    return texture;
+  }
+  async function applyMat(name) {
+    const texture = name === 'disintegration' ? nativeMat : await getMat(name);
+    mat.material.map = texture;
+    reflection.setPrint(texture);
+    const edgeShade = name === 'hexagon-light' ? 0xcccdd0 : solidMats[name];
+    for (const { color, original, brightness } of matEdges) {
+      if (edgeShade === undefined) color.copy(original);
+      else color.setHex(edgeShade).multiplyScalar(brightness);
+    }
   }
 
   function applyCaps(kit) {
@@ -305,11 +333,7 @@ export function configureVariants({ panel, summary, status, model, records, mat,
         status.textContent = 'Loading…';
         try {
           if (key === 'kit') applyCaps(target === 'noire' ? originalCaps : await getKit(target));
-          else {
-            const texture = target === 'disintegration' ? nativeMat : await getMat(target);
-            mat.material.map = texture;
-            reflection.setPrint(texture);
-          }
+          else await applyMat(target);
         } catch (error) {
           console.error(error);
           status.textContent = 'Could not load this option.';

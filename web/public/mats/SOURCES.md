@@ -14,3 +14,4 @@ Vendor images cropped to the mat face and used as print previews.
 - [geo-bl00.jpg](https://cdn.shopify.com/s/files/1/0054/0878/4458/products/Geo-BL00.png?v=1607048685)
 - [hypno-8008.jpg](https://cdn.shopify.com/s/files/1/0054/0878/4458/products/Hypno-8008.png?v=1607048686)
 - [hypno-bl00.jpg](https://cdn.shopify.com/s/files/1/0054/0878/4458/products/Hypno-BL00.png?v=1607048686)
+- [hexagon-light.jpg](https://www.deskhero.ca/products/deskmats-gmk-serika-2-extras) uses Zambumon's Serika 2 Hexagon Light kit render.
