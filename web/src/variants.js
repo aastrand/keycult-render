@@ -10,8 +10,8 @@ const aluminum = {
 };
 const bare = {
   steel: ['Stainless Steel · Mirror', '#ceced0', .065],
-  brass: ['Brass · Clear Coat', '#c2a778', .43],
-  copper: ['Copper · Clear Coat', '#c78266', .46],
+  brass: ['Brass · Clear Coat', '#c2a778', .53],
+  copper: ['Copper · Clear Coat', '#c78266', .56],
 };
 const feetColours = { black: 'Black', grey: 'Grey', white: 'White' };
 
@@ -71,7 +71,10 @@ function tuneFinish(material, value, original, environment, underside = false) {
     material.metalness = .92;
     material.envMap = environment;
     material.envMapIntensity = .94;
-    material.clearcoat = value === 'steel' ? 0 : .18;
+    if (value !== 'steel') {
+      material.clearcoat = .18;
+      material.clearcoatRoughness = .44;
+    }
   } else {
     material.color.set(anodized(value));
     material.roughness = value === 'white' ? .61 : underside ? .67 : .42;
@@ -194,8 +197,12 @@ export function configureVariants({ panel, summary, status, model, records, mat,
   const originals = new Map(bottomMeshes.map(mesh => [mesh, mesh.material]));
   const alternate = new Map(bottomMeshes.map(mesh => [mesh, new THREE.MeshPhysicalMaterial()]));
   const pattern = { value: 0 };
+  const satinReflection = { value: 0 };
   for (const material of alternate.values()) {
-    material.onBeforeCompile = steel.onBeforeCompile;
+    material.onBeforeCompile = shader => {
+      steel.onBeforeCompile(shader);
+      shader.uniforms.satinReflection = satinReflection;
+    };
     milling(material, pattern);
   }
 
@@ -303,6 +310,7 @@ export function configureVariants({ panel, summary, status, model, records, mat,
     occlusion.setDeckFinish(caseMaterial.color, metalness);
     fields.pattern.disabled = !anodized(values.bottom);
     pattern.value = fields.pattern.disabled ? 0 : patterns[values.pattern];
+    satinReflection.value = Number(values.bottom === 'brass' || values.bottom === 'copper');
     for (const mesh of bottomMeshes) {
       if (values.bottom === 'steel') {
         mesh.material = originals.get(mesh);

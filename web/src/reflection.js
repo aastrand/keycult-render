@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { floorFalloff } from './lighting.js';
 import { REST_HALF_WIDTH, restProfile } from './rest.js';
 
-// The polished baseplate mirrors the mat, the floor and the wrist rest. Each
-// steel pixel traces rays against those shapes, so reflections follow any pose.
+// The baseplate reflects the mat, floor and wrist rest. Tracing against
+// their current shapes lets the reflections follow any pose.
 // Softboxes above the horizon come from the prefiltered studio environment.
 export function reflectMat(steel, print, matMesh, { key, rearView }, { matCenterZ, restGap }, rest) {
   const { position, uv } = matMesh.geometry.attributes;
@@ -60,6 +60,7 @@ export function reflectMat(steel, print, matMesh, { key, rearView }, { matCenter
     // Reflected light per unit albedo: direct key light and the soft remainder.
     matKeyLight: { value: .48 },
     matSoftLight: { value: .46 },
+    satinReflection: { value: 0 },
   };
 
   steel.onBeforeCompile = shader => {
@@ -76,6 +77,7 @@ export function reflectMat(steel, print, matMesh, { key, rearView }, { matCenter
       uniform mat4 keyShadowMatrix;
       uniform float matKeyLight;
       uniform float matSoftLight;
+      uniform float satinReflection;
       uniform float rearView;
       uniform vec4 restPlanes[10];
       uniform mat4 restMatrix;
@@ -90,6 +92,9 @@ export function reflectMat(steel, print, matMesh, { key, rearView }, { matCenter
       ${floorFalloff}
 
       float keyShadow(vec3 place) {
+        // The broad satin lobe averages small shadows. Sample that average
+        // directly instead of filtering the shadow map for each scattered ray.
+        if (satinReflection > 0.5) return 0.82;
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           DirectionalLightShadow s = directionalLightShadows[0];
           return getShadow(directionalShadowMap[0], s.shadowMapSize, s.shadowIntensity,
@@ -173,12 +178,28 @@ export function reflectMat(steel, print, matMesh, { key, rearView }, { matCenter
         vec3 px = dFdx(steelPosition), py = dFdy(steelPosition);
         vec3 mx = dFdx(mirrored), my = dFdy(mirrored);
         vec3 traced = vec3(0.0);
-        for (int i = 0; i < 4; i++) {
-          vec2 o = vec2(i < 2 ? -0.25 : 0.25, i % 2 == 0 ? -0.25 : 0.25);
-          traced += traceScene(steelPosition + px * o.x + py * o.y,
-            normalize(mirrored + mx * o.x + my * o.y), radiance, material.roughness);
+        if (satinReflection > 0.5) {
+          // The sandblasted substrate scatters light across a broad lobe.
+          // Spread rays as well as texture footprints so silhouettes blur too.
+          vec3 up = abs(mirrored.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+          vec3 tangent = normalize(cross(up, mirrored));
+          vec3 bitangent = cross(mirrored, tangent);
+          float spread = 1.48 * material.roughness * material.roughness;
+          for (int i = 0; i < 8; i++) {
+            float angle = 2.39996323 * float(i);
+            float radius = sqrt((float(i) + 0.5) / 8.0) * spread;
+            vec3 offset = radius * (cos(angle) * tangent + sin(angle) * bitangent);
+            traced += traceScene(steelPosition, normalize(mirrored + offset), radiance, material.roughness);
+          }
+          radiance = mix(radiance, traced / 8.0, 0.38);
+        } else {
+          for (int i = 0; i < 4; i++) {
+            vec2 o = vec2(i < 2 ? -0.25 : 0.25, i % 2 == 0 ? -0.25 : 0.25);
+            traced += traceScene(steelPosition + px * o.x + py * o.y,
+              normalize(mirrored + mx * o.x + my * o.y), radiance, material.roughness);
+          }
+          radiance = traced * 0.25;
         }
-        radiance = traced * 0.25;
       `);
   };
   steel.needsUpdate = true;

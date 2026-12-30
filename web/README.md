@@ -83,7 +83,8 @@ with iOS 16.4 or newer. Add `?soundinfo` to see audio diagnostics.
 ## Reflections and comparison
 
 The polished base uses four rays per pixel to reflect the mat, floor and wrist
-rest. Softbox reflections come from a prepared studio environment.
+rest. Sandblasted brass and copper spread those rays over a wider angle for
+softer reflections. Softbox reflections come from a prepared studio environment.
 Self-reflections within the keyboard are outside this approximation.
 
 Use `?compare=close` or `?compare=rear` at 1400 × 900, or `?compare=top` at
