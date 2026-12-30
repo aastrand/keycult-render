@@ -274,6 +274,40 @@ def shell(name, rings, materials, seam_positions=None, lower_breaks=()):
     return obj
 
 
+def deskmat_weave(material):
+    """Make an axis-aligned plain-weave height map in deskmat object space."""
+    resolution = 128
+    phase = (np.arange(resolution) + .5) * (2 * math.pi / resolution)
+    crowns = np.exp(-2.8 * np.sin(phase)**2)
+    crossing = np.outer(np.cos(phase), np.cos(phase))
+    warp = crowns[None, :] * (.64 + .36 * crossing)
+    weft = crowns[:, None] * (.64 - .36 * crossing)
+    height = np.maximum(warp, weft)
+
+    tile = bpy.data.images.new('Deskmat | plain weave height', resolution, resolution,
+                               alpha=False)
+    tile.colorspace_settings.name = 'Non-Color'
+    pixels = np.ones((resolution, resolution, 4), dtype=np.float32)
+    pixels[:, :, :3] = height[:, :, None]
+    tile.pixels.foreach_set(pixels.ravel())
+    tile.pack()
+
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    coordinates = nodes.new('ShaderNodeTexCoord')
+    scale = nodes.new('ShaderNodeVectorMath')
+    scale.operation = 'SCALE'
+    scale.inputs['Scale'].default_value = 1 / .00038  # Two yarns at 0.19 mm pitch.
+    links.new(coordinates.outputs['Object'], scale.inputs[0])
+    weave = nodes.new('ShaderNodeTexImage')
+    weave.image = tile
+    links.new(scale.outputs['Vector'], weave.inputs['Vector'])
+    bump = nodes.new('ShaderNodeBump')
+    bump.inputs['Strength'].default_value = .35
+    bump.inputs['Distance'].default_value = .000042
+    links.new(weave.outputs['Color'], bump.inputs['Height'])
+    links.new(bump.outputs['Normal'], nodes.get('Principled BSDF').inputs['Normal'])
+
+
 def stitched_deskmat(style, center_y):
     width, depth, thickness = 900, NOIRE_MAT_DEPTH, 4
     radius = 14
@@ -294,16 +328,7 @@ def stitched_deskmat(style, center_y):
     cloth.node_tree.links.new(colors.outputs[0], shader.inputs['Base Color'])
     shader.inputs['Sheen Weight'].default_value = .10
     shader.inputs['Specular IOR Level'].default_value = .23
-    coordinates = nodes.new('ShaderNodeTexCoord')
-    grain = nodes.new('ShaderNodeTexNoise')
-    grain.inputs['Scale'].default_value = 2400
-    grain.inputs['Detail'].default_value = 1
-    bump = nodes.new('ShaderNodeBump')
-    bump.inputs['Strength'].default_value = .18
-    bump.inputs['Distance'].default_value = .00008
-    cloth.node_tree.links.new(coordinates.outputs['Object'], grain.inputs['Vector'])
-    cloth.node_tree.links.new(grain.outputs['Fac'], bump.inputs['Height'])
-    cloth.node_tree.links.new(bump.outputs['Normal'], shader.inputs['Normal'])
+    deskmat_weave(cloth)
 
     def perimeter(inset):
         return outline(-width/2+inset, width/2-inset, center_y-depth/2+inset,
@@ -324,15 +349,17 @@ def stitched_deskmat(style, center_y):
     thread = material('Deskmat | black edge stitching', (.021, .020, .022), .87)
     stitches = bpy.data.curves.new('Overlock stitching along rounded perimeter', 'CURVE')
     stitches.dimensions = '3D'
-    stitches.bevel_depth = .00012
+    stitches.bevel_depth = .000086
     stitches.bevel_resolution = 2
     stitches.materials.append(thread)
     path = np.array(perimeter(0))
     path = np.vstack((path, path[0]))
     length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
-    count = round(length[-1]/1.25)
+    stitch_pitch = .39
+    count = round(length[-1]/stitch_pitch)
+    stitch_offsets = np.array([-.31, 0, .28, .38, .44, .51]) * (stitch_pitch/1.25)
     for t in np.linspace(0, length[-1], count, endpoint=False):
-        distances = (t + np.array([-.31, 0, .28, .38, .44, .51])) % length[-1]
+        distances = (t + stitch_offsets) % length[-1]
         x, y = (np.interp(distances, length, axis) for axis in path.T)
         dx, dy = x[-1]-x[0], y[-1]-y[0]
         nx, ny = -dy/math.hypot(dx, dy), dx/math.hypot(dx, dy)

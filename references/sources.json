@@ -107,6 +107,20 @@
   "deskmats/novelkeys-disintegration.jpg": {
     "source": "https://novelkeys.com/products/noire-deskpad"
   },
+  "deskmats/novelkeys-noire-corner-detail.png": {
+    "source": "https://novelkeys.com/products/noire-deskpad",
+    "note": "Native-size corner crops of the two NovelKeys photos above, showing the rounded binding and stitch spacing. The face yarns are unresolved."
+  },
+  "deskmats/mousectrl-qck-weave-macro.jpg": {
+    "source": "https://mousectrl.com/images/mousepads/steelseries/qck/steelseries-qck-mousepad-weave.jpg",
+    "page": "https://mousectrl.com/mousepads/steelseries-qck",
+    "note": "Comparison pad only. High magnification of the fine yarn structure on a cloth mousepad."
+  },
+  "deskmats/steelseries-qck-edge-stitching.jpg": {
+    "source": "https://images.ctfassets.net/w5r1fvmogo3f/47488TeF7zoSEsTJDPsi3E/65e6114f59f2b664556ea636abdeda69/1920x_feature_qck_edge_neverfray.jpg?fit=scale&w=1920",
+    "page": "https://steelseries.com/gaming-mousepads/qck-edge",
+    "note": "Comparison pad only. Grazing view of the larger threads following the corner approximately perpendicular to the perimeter."
+  },
   "deskmats/oakywood-anthracite-felt-cork.jpg": {
     "source": "https://cdn.shopify.com/s/files/1/2447/0423/products/G0A4261.jpg?v=1760522174",
     "page": "https://oakywood.shop/products/felt-cork-desk-mat",
