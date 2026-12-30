@@ -8,6 +8,7 @@ import { lightStudio } from './lighting.js';
 import { keyboardOcclusion } from './occlusion.js';
 import { makeSound } from './sound.js';
 import { reflectMat } from './reflection.js';
+import { configureVariants } from './variants.js';
 
 const asset = path => globalThis.keycultAssets?.[path] ??
   new URL(path, new URL(import.meta.env.BASE_URL, window.location.href)).href;
@@ -29,16 +30,16 @@ const REDRAWS = [150, 700];
 const SCROLLING = new Set(['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown',
   'Home', 'End', 'Backspace', 'Quote', 'Slash']);
 const HELP = {
-  mouse: 'Skriv eller klicka på tangenterna · dra i en pryl för att vrida den, högerdra för att flytta eller kasta, scrolla samtidigt för att höja · dra i bakgrunden för att rotera vyn · scrolla för att zooma',
-  touch: 'Tryck på tangenterna · dra i en pryl för att vrida den, två flyttar eller kastar, nyp höjer och sänker · dra i bakgrunden för att rotera vyn, nyp för att zooma',
+  mouse: 'Type or click a key · drag an object to turn it, right-drag to move it, scroll while holding it to lift · drag the background to orbit · scroll to zoom',
+  touch: 'Tap the keys · drag an object to turn it, use two fingers to move it, pinch while holding it to lift · drag the background to orbit, pinch to zoom',
 };
 
 // Some hosts won't serve .glb files to visitors, so the share build carries
 // the same model as Base64 in a JSON file. See scripts/share.py.
-async function loadModel(loader) {
-  if (!import.meta.env.VITE_MODEL_JSON) return loader.loadAsync(asset('noire.glb'));
-  const response = await fetch(asset('model.json'));
-  if (!response.ok) throw new Error('Modellen kunde inte läsas.');
+async function loadModel(loader, name = 'noire') {
+  if (!import.meta.env.VITE_MODEL_JSON) return loader.loadAsync(asset(`${name}.glb`));
+  const response = await fetch(asset(name === 'noire' ? 'model.json' : `${name}.json`));
+  if (!response.ok) throw new Error('Could not load the model.');
   const { glb } = await response.json();
   return loader.parseAsync(Uint8Array.from(atob(glb), c => c.charCodeAt(0)).buffer, '');
 }
@@ -62,7 +63,7 @@ async function start() {
   });
   const [metadata, { scene: model }, normal] = await Promise.all([
     fetch(asset('scene.json')).then(response => {
-      if (!response.ok) throw new Error('Scendata kunde inte läsas.');
+      if (!response.ok) throw new Error('Could not load the scene data.');
       return response.json();
     }),
     loadModel(models),
@@ -76,7 +77,7 @@ async function start() {
     model.traverse(object => {
       if (object.userData.name === name || object.name === name) found = object;
     });
-    if (!found) throw new Error(`Saknar objektet ${name} i Blender-exporten.`);
+    if (!found) throw new Error(`Missing object ${name} in the Blender export.`);
     return found;
   }
 
@@ -141,12 +142,12 @@ async function start() {
       }
     }
   });
-  if (!steel || !mat) throw new Error('Stålet eller mattan saknas i Blender-exporten.');
+  if (!steel || !mat) throw new Error('The steel base or desk mat is missing from the Blender export.');
   const reflection = reflectMat(steel, mat.material.map, mat, studio, metadata, find('Wrist rest'));
 
   const records = [
-    { mesh: find('Keyboard'), id: 'keyboard', label: 'Tangentbordet', ...metadata.keyboard },
-    { mesh: find('Wrist rest'), id: 'rest', label: 'Handledsstödet', ...metadata.rest },
+    { mesh: find('Keyboard'), id: 'keyboard', label: 'Keyboard', ...metadata.keyboard },
+    { mesh: find('Wrist rest'), id: 'rest', label: 'Wrist rest', ...metadata.rest },
   ];
   // Phones and tablets start silent, until the speaker is tapped.
   const sound = makeSound(asset, !matchMedia('(pointer: coarse)').matches);
@@ -252,6 +253,7 @@ async function start() {
   };
 
   window.addEventListener('keydown', event => {
+    if (event.target.closest?.('#configuration')) return;
     // Shift with the arrows steers the camera. Everything else is typing.
     if (event.shiftKey && event.key.startsWith('Arrow')) {
       event.preventDefault();
@@ -273,7 +275,7 @@ async function start() {
     heldKeys.clear();
     for (const key of physics.keys) physics.lift(key);
   });
-  if (query.has('ljudinfo')) {
+  if (query.has('soundinfo') || query.has('ljudinfo')) {
     ui.help.hidden = true;
     ui.soundinfo.hidden = false;
     setInterval(() => { ui.soundinfo.textContent = sound.describe(); }, 300);
@@ -284,7 +286,7 @@ async function start() {
     showSound();
   };
   function showSound() {
-    ui.sound.title = sound.enabled ? 'Ljudet är på' : 'Ljudet är avstängt';
+    ui.sound.title = sound.enabled ? 'Sound is on' : 'Sound is off';
     ui.sound.setAttribute('aria-pressed', sound.enabled);
   }
   showSound();
@@ -292,6 +294,15 @@ async function start() {
   let last = performance.now();
   const lastCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
   let cameraChanged = true;
+  if (!comparison) {
+    configureVariants({
+      panel: ui.configuration, summary: ui['build-summary'], status: ui['configuration-status'],
+      model, records, mat, steel, scene, occlusion, reflection,
+      textureLoader: new THREE.TextureLoader(), loadKit: name => loadModel(models, `caps-${name}`),
+      asset, redraw: () => { cameraChanged = true; }, registerKeyChildren: handling.registerKeyChildren,
+    });
+    ui.configuration.hidden = false;
+  }
   let redraws = [];
   const lastPose = records.map(() => [new THREE.Vector3(Infinity, Infinity, Infinity), new THREE.Quaternion()]);
   window.addEventListener('resize', () => { cameraChanged = true; });
@@ -360,6 +371,6 @@ async function start() {
 
 start().catch(error => {
   console.error(error);
-  ui.status.textContent = error.message || 'Webbvyn kunde inte starta.';
+  ui.status.textContent = error.message || 'Could not start the viewer.';
   document.documentElement.dataset.ready = 'error';
 });

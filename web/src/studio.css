@@ -23,10 +23,34 @@ button { font: inherit; border: 0; border-radius: 5px; padding: 8px 11px; color:
 @media (pointer: coarse) { button { min-height: 44px; padding: 8px 14px; } }
 button:disabled { opacity: .46; cursor: default; }
 #help, #soundinfo { margin: 5px 12px 0; text-wrap: balance; color: #c4bcb0; text-shadow: 0 1px 4px #000; }
-html.comparison header, html.comparison #controls { display: none; }
+html.comparison header, html.comparison #controls, html.comparison #configuration { display: none; }
+#configuration {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  border: 1px solid #494742;
+  border-radius: 9px;
+  background: #111412f5;
+  max-width: min(94vw, 320px);
+}
+#configuration summary { padding: 9px 13px; cursor: pointer; }
+.config-options {
+  width: min(92vw, 310px);
+  max-height: min(72dvh, 550px);
+  overflow: auto;
+  padding: 0 12px 8px;
+  overscroll-behavior: contain;
+}
+.config-options fieldset { margin: 8px 0 0; padding: 4px 0 0; border: 0; border-top: 1px solid #494742; }
+.config-options legend { padding-right: 7px; color: #b7b0a7; }
+.config-options label { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.6fr); align-items: center; gap: 7px; margin: 4px 0; }
+.config-options select { min-width: 0; width: 100%; font: inherit; padding: 5px 3px; border: 1px solid #55534d; border-radius: 4px; background: #20211f; color: inherit; }
+#configuration-status { margin: 4px 0 0; color: #cec4b4; }
+#configuration-status:empty { display: none; }
 @media (max-width: 430px) {
   header { inset: 12px auto auto 14px; }
   #help { font-size: 12px; }
+  #configuration summary { padding: 8px; font-size: 12px; }
 }
 #sound svg { display: block; }
 #sound[aria-pressed="true"] .off, #sound[aria-pressed="false"] .on { display: none; }

@@ -27,7 +27,16 @@ export function bindHandling(canvas, orbit, camera, records, physics, { begin, f
   // An object that is touched but not yet dragged.
   let touched = null;
   const caps = new WeakMap();
-  for (const key of physics.keys) key.object.traverse(object => caps.set(object, key));
+  const keyOf = new Map(physics.keys.map(key => [key.object, key]));
+  function registerKeyChildren(mesh) {
+    const key = keyOf.get(mesh);
+    const record = owners.get(mesh);
+    mesh.traverse(object => {
+      caps.set(object, key);
+      owners.set(object, record);
+    });
+  }
+  for (const key of physics.keys) registerKeyChildren(key.object);
 
   function updateRay(x, y) {
     const bounds = canvas.getBoundingClientRect();
@@ -244,6 +253,7 @@ export function bindHandling(canvas, orbit, camera, records, physics, { begin, f
 
   return {
     clear,
+    registerKeyChildren,
     get held() { return Boolean(drag || touched); },
   };
 }

@@ -1,113 +1,140 @@
-# Keycult-studion
+# Keycult Studio
 
-En lokal, interaktiv WebGL-vy av No. 2 TKL med GMK Noire, Disintegration och
-handledsstödet i valnöt och svart aluminium. Geometrin, legends och positionerna
-kommer från samma Blender-skript som galleriets PNG-bilder.
+An interactive WebGL view of the No. 2 TKL with GMK Noire, a Disintegration desk
+mat and a walnut wrist rest with a black aluminium bar. The geometry, legends
+and layout come from the same Blender script as the gallery renders.
 
-[Öppna studion](https://aastrand.github.io/keycult-render/)
+[Open the studio](https://aastrand.github.io/keycult-render/)
 
 ```sh
 npm --prefix web ci
 npm --prefix web run dev
 ```
 
-Bygg med `npm --prefix web run build`. Öppna sedan `web/dist/keycult-studio.html`
-i en WebGL 2-webbläsare. Filen innehåller modell, texturer och fysikmotor.
-Om du öppnar `web/dist/index.html` direkt från disken skickar den dig vidare till
-den fristående filen.
+Run `npm --prefix web run build` and open `web/dist/keycult-studio.html` in a
+WebGL 2 browser for an offline preview. It includes the models, textures and
+physics engine. Opening `web/dist/index.html` from disk redirects to the
+standalone file. GitHub Actions publishes the viewer when `web/` changes on
+`main`.
 
-GitHub Actions bygger och publicerar sidan när `web/` ändras på `main`.
+## Controls
 
-## Styrning
-
-Det du börjar dra i är det du styr.
-
-| | På en pryl | I bakgrunden |
+| Gesture | On an object | On the background |
 | --- | --- | --- |
-| Ett finger / vänsterdrag | vrid | rotera vyn |
-| Två fingrar / högerdrag | flytta, eller kasta genom att släppa i farten | panorera |
-| Nyp / scroll | höj och sänk medan du håller i prylen | zooma |
+| One finger / left drag | Turn the object | Orbit the camera |
+| Two fingers / right drag | Move the object or release it in motion to throw it | Pan the camera |
+| Pinch / scroll | Raise or lower the held object | Zoom the camera |
 
-Skift-drag fungerar som högerdrag. Skriv på tangentbordet eller klicka på en
-tangent för att trycka ner den. Dubbeltryck på en pryl, utom på tangenterna, för
-att gå närmare, eller i bakgrunden för att återställa kameran. Skift och pilarna
-roterar vyn. **Återställ** ställer tillbaka allt.
+Shift-drag also moves the object. Type or click a key to press it. Double-tap
+an object outside its keys to move closer, or double-tap the background to reset
+the camera. Shift plus the arrow keys orbits the view. **Reset** returns the
+objects and camera to their starting positions.
 
-## Ljud
+## Configuration
 
-Ljudet startar vid första trycket och går att stänga av (`src/sound.js`).
-På mobil och surfplatta är det avstängt tills man trycker på högtalaren.
-Då hörs det även när en iPhone står på ljudlöst (iOS 16.4 och senare). Är det tyst
-på en enhet visar `?ljudinfo` i adressen vad ljudmotorn gör.
+Open **Configuration** to mix finishes and materials based on the NovelKeys No. 2/TKL WK
+and Wrist Rest R2 TKL catalogues.
 
-- Tangenterna använder inspelningar av Gateron Ink Black från kbsim, de
-  närmaste fria till Oil King. De spelas med lite mer bas och små skillnader per
-  tangent. Mjuka slag låter mörkare och hårda lite ljusare.
-  En tangent klickar bara om den trycks ner med fart.
-- Stötar låter som tyg, trä eller aluminium, beroende på var kropparna möts.
-  Träffar stödet den rostfria undersidan eller baksidan klingar stålet.
-- Raspet när något glider följer friktionskraften och farten.
+- Choose an exterior case finish independently of the bottom plate.
+- Choose mirror-polished stainless steel, satin clear-coated brass or copper,
+  or anodised aluminium for the bottom. Aluminium also has Horizontal, Vertical and Envelope milling patterns.
+- Choose walnut or frosted polycarbonate for the wrist rest and a separate finish
+  for the front bar.
+- Choose black, grey or white rubber feet independently for the keyboard and wrist rest.
+- Choose GMK Noire, Foundation or Dualshot 2. Each has its own cap meshes, colours
+  and legends from Blender.
+- Choose from Noire, Oblivion (Git Branches and Hilbert Dark), Botanical, Dualshot,
+  80082 (Geo and Hypno in both colourways), Metropolis, Godspeed, NASA and Mizu.
+  The added mats use cropped vendor images for the print.
 
-Källor och licenser finns i [`public/sounds/LICENSE.txt`](public/sounds/LICENSE.txt).
+The viewer uses the ISO WK geometry throughout. Finishes and milling patterns
+are visual approximations. The simulation uses the mass and contact properties
+of the reference steel-bottom keyboard and walnut rest with an aluminium bar.
 
-## Reflektioner
+[NovelKeys No. 2/TKL](https://novelkeys.com/products/keycult-no-2-tkl) ·
+[Bottom plates](https://novelkeys.com/products/keycult-no-2-tkl-bottom) ·
+[Wrist Rest R2](https://novelkeys.com/products/keycult-wrist-rests-r2)
 
-Stålet spårar fyra strålar per pixel mot mattan, golvet och handledsstödets profil.
-Softboxarna kommer från en förberäknad studiomiljö. Tangentbordet speglar inte sig
-självt.
+[Noire](https://novelkeys.com/products/noire-deskpad) ·
+[Godspeed v2](https://novelkeys.com/products/godspeed-v2-deskpads) ·
+[NASA](https://novelkeys.com/products/nasa-deskpads) ·
+[CannonKeys Mizu](https://cannonkeys.com/products/mizu-deskmat) ·
+[Additional desk mat artwork](public/mats/SOURCES.md)
 
-## Massor och tyngdpunkter
+## Sound
 
-Värdena i `public/scene.json` använder meter och kilogram. Tyngdpunkterna är
-uttryckta i varje glTF-grupps lokala koordinater.
+Sound starts on the first interaction and can be muted. Phones and tablets start
+muted. Tapping the speaker enables audio, including on an iPhone in silent mode
+with iOS 16.4 or newer. Add `?soundinfo` to see audio diagnostics.
 
-| Objekt | Massa | Beräknad tyngdpunkt |
+- The keyboard uses Gateron Ink Black recordings from kbsim as an approximation
+  of Oil Kings, with a bass boost and slight variation per key. A soft press
+  sounds darker, a hard press brighter. Slow presses remain silent.
+- Impacts can sound like cloth, wood or aluminium according to the point of
+  contact. In the reference configuration the underside and rear can ring.
+- Sliding sound follows friction and speed.
+
+[Sound sources and licences](public/sounds/LICENSE.txt)
+
+## Reflections and comparison
+
+The polished base uses four rays per pixel to reflect the mat, floor and wrist
+rest. Softbox reflections come from a prepared studio environment.
+Self-reflections within the keyboard are outside this approximation.
+
+Use `?compare=close` or `?compare=rear` at 1400 × 900, or `?compare=top` at
+1400 × 915, to use the matched Blender camera with the controls hidden.
+At startup the viewer computes how much of the sky the areas between the keys
+can see. This shading moves with the keyboard.
+
+[Blender and WebGL side by side](previews/blender-vs-web.jpg)
+
+## Mass and centre of gravity
+
+Values in `public/scene.json` use metres and kilograms. Centres are relative to
+the corresponding glTF group.
+
+| Object | Mass | Modelled centre of gravity |
 | --- | ---: | --- |
-| Keycult No. 2 TKL, alu/rostfritt, monterad | 3,84 kg | cirka 5 mm höger om mitten, 83 mm bakom framkanten och 14 mm över underlaget |
-| Handledsstöd, valnöt och anodiserat aluminium | cirka 0,38 kg | i sidled centrerad, cirka 26 mm bakom framkanten och 7 mm över undersidan |
+| Assembled Keycult No. 2 TKL, aluminium/stainless steel | 3.84 kg | About 5 mm right of centre, 83 mm behind the front edge and 14 mm above the surface |
+| Wrist rest, walnut and anodised aluminium | About 0.38 kg | Centred left to right, about 26 mm behind the front edge and 7 mm above the bottom |
 
-Keycults metriska tabell anger 3,84 kg för monterad alu/rostfritt och 2,64 kg för
-alu/alu, båda med keycaps. För alu/rostfritt anges också 7 lb 7 oz, motsvarande
-3,37 kg. Simuleringen använder det metriska värdet. Skillnaden mellan de
-metriska värdena och densiteterna ger en uppskattad massa för den utbytbara
-stålkomponenten. Den sammanvägda tyngdpunkten utgår från volymcentra i den
-modellerade geometrin plus en uppskattning av elektroniken, switcharna och keycapsen.
-[Keycults tekniska specifikationer](https://resources.keycult.com/specs_no_2_tkl.html)
+Keycult's metric table gives 3.84 kg for the assembled aluminium/stainless model
+and 2.64 kg for aluminium/aluminium, both with keycaps. The same row gives 7 lb 7
+oz for aluminium/stainless, equivalent to 3.37 kg. The simulation uses the
+published metric value and estimates the weight of the replaceable lower piece
+from the difference between the two builds and the material densities. The
+centre of gravity uses modelled volume centroids and an estimate for the
+electronics, switches and keycaps.
 
-NovelKeys anger valnöt och anodiserat aluminium. Stödets massa beräknas genom
-att integrera den modellerade profilen med 610 kg/m³ för valnöt och 2 700 kg/m³
-för aluminium. Stödets verkliga vikt och de båda objektens verkliga
-tyngdpunkter har inte uppmätts. Tangentbordets kollisionskropp är en förenklad kil
-med fyra gummifötter, medan stödet använder sin modellerade profil.
+[Keycult specifications](https://resources.keycult.com/specs_no_2_tkl.html)
 
-Varje tangent har en egen fjäder med 4 mm slag (`src/keys.js`). Den trycks ner av
-mattan, golvet eller handledsstödet och trycker tillbaka lika mycket. Upp och ner
-vilar tangentbordet därför på sina tangenter tills chassikanten tar i.
-Fjädrarna ger 55 g i botten. Startkraften är satt till 6 g, mot ungefär 30 g i
-verkliga brytare, för att det lätta handledsstödet ska synas trycka ner dem. Friktion och studs är inställda på känsla.
+The wrist rest mass integrates the modelled profile with densities of
+610 kg/m³ for walnut and 2,700 kg/m³ for aluminium. Both centres of gravity and
+the wrist rest weight are estimates. The keyboard collider uses a simplified
+wedge and four feet. The wrist rest collider uses its modelled profile.
+
+Each key has an individual spring with 4 mm of travel. Contact with the mat,
+floor or wrist rest can depress a key and apply an equal reaction force. When
+upside down, the keyboard rests on its keys until the case makes contact.
+Spring force reaches 55 g at the bottom. The simulation uses a 6 g starting
+force so the wrist rest can visibly depress the keys. Friction and bounce are
+tuned for the viewer.
+
 [NovelKeys](https://novelkeys.com/collections/keycult/products/keycult-wrist-rests-r2) ·
 [COFORD, Guide to Hardwoods](https://www.coford.ie/media/coford/content/publications/projectreports/GuideHardwoods.pdf#page=52) ·
-[INL, materialdensiteter](https://inldigitallibrary.inl.gov/sites/sti/sti/Sort_12385.pdf#page=7)
+[INL material densities](https://inldigitallibrary.inl.gov/sites/sti/sti/Sort_12385.pdf#page=7)
 
-## Uppdatera modellen
+## Export the models
 
-Kör från projektroten:
+Run from the project root:
 
 ```sh
 blender -b --python-exit-code 1 --python scripts/export_web_scene.py --
+blender -b --python-exit-code 1 --python scripts/export_web_keycaps.py -- foundation
+blender -b --python-exit-code 1 --python scripts/export_web_keycaps.py -- dualshot2
 ```
 
-Exporten bygger den aktuella Blender-scenen och tar fram glTF-kompatibla
-texturer för trycket, väven och valnöten. Webbvyn använder ett kalibrerat
-studioljus med dynamiska skuggor och metallreflektioner från omgivningen.
-
-Jämför med galleriets PNG-bilder genom att öppna `?compare=close` eller
-`?compare=rear` vid 1400 × 900, eller `?compare=top` vid 1400 × 915. De lägena använder exakt
-kamerautsnitt från Blender och döljer kontrollerna.
-
-Mjukljusen och miljöljuset kastar inga skuggor i WebGL. Därför räknas det ut en
-gång vid laddning hur öppet varje ställe på tangentbordet är uppåt. Det ger
-svärtan mellan tangenterna och följer med när tangentbordet flyttas
-(`src/occlusion.js`).
-
-[Se Blender och webbvyn sida vid sida](previews/blender-vs-web.jpg).
+The main export builds the current Blender scene and prepares glTF-compatible
+maps for the print, weave and walnut. The other exports contain the alternate
+cap sets.

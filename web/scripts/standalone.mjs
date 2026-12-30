@@ -8,8 +8,11 @@ if (!script || !style) throw new Error('Missing built JavaScript or stylesheet.'
 
 const assets = {};
 const sounds = (await readdir('dist/sounds')).filter(file => file.endsWith('.wav'));
+const mats = (await readdir('dist/mats')).filter(file => file.endsWith('.jpg'));
 for (const [file, type] of [
   ['noire.glb', 'model/gltf-binary'], ['weave.png', 'image/png'], ['scene.json', 'application/json'],
+  ['caps-foundation.glb', 'model/gltf-binary'], ['caps-dualshot2.glb', 'model/gltf-binary'],
+  ...mats.map(file => [`mats/${file}`, 'image/jpeg']),
   ...sounds.map(file => [`sounds/${file}`, 'audio/wav']),
 ]) {
   const data = await readFile(`dist/${file}`);

@@ -47,6 +47,8 @@ export function reflectMat(steel, print, matMesh, { key, rearView }, { matCenter
     woodPrint: { value: wood.map },
     woodColor: { value: wood.color },
     barColor: { value: bar.color },
+    restIsPC: { value: false },
+    pcTint: { value: new THREE.Color() },
     keyDirection: { value: key.position.clone().sub(key.target.position).normalize() },
     matPrint: { value: print },
     matUv: { value: new THREE.Vector4(scale.x, scale.y,
@@ -82,6 +84,8 @@ export function reflectMat(steel, print, matMesh, { key, rearView }, { matCenter
       uniform sampler2D woodPrint;
       uniform vec3 woodColor;
       uniform vec3 barColor;
+      uniform bool restIsPC;
+      uniform vec3 pcTint;
       uniform vec3 keyDirection;
       ${floorFalloff}
 
@@ -123,7 +127,8 @@ export function reflectMat(steel, print, matMesh, { key, rearView }, { matCenter
         if (abs(normal.x) > 0.58) grain = vec2(0.5 - 2.6 * place.z / 0.364, 1.0 - place.y / 0.091);
         else if (normal.z < -0.58) grain.y = 1.0 - (0.0885 - place.y - place.z) / 0.091;
         vec3 wood = textureGrad(woodPrint, grain, vec2(footprint / 0.364, 0.0), vec2(0.0, footprint / 0.091)).rgb * woodColor;
-        vec3 albedo = z < seam ? wood : barColor + 0.012;
+        vec3 bodyColor = restIsPC ? pcTint * 0.5 : wood;
+        vec3 albedo = z < seam ? bodyColor : barColor + 0.012;
         vec3 world = normalize(mat3(restMatrix) * normal);
         vec3 at = (restMatrix * vec4(place, 1.0)).xyz + world * 0.0012;
         float direct = max(dot(world, keyDirection), 0.0);
@@ -179,6 +184,11 @@ export function reflectMat(steel, print, matMesh, { key, rearView }, { matCenter
   steel.needsUpdate = true;
 
   return {
+    setPrint(texture) { uniforms.matPrint.value = texture; },
+    setRestBase(frosted, color) {
+      uniforms.restIsPC.value = frosted;
+      uniforms.pcTint.value.copy(color);
+    },
     update() {
       rest.updateWorldMatrix(true, false);
       uniforms.restMatrix.value.copy(rest.matrixWorld);

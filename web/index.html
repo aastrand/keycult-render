@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,16 +9,37 @@
   </head>
   <body>
     <main>
-      <canvas id="studio" aria-label="Interaktiv 3D-vy av tangentbord och handledsstöd" tabindex="0"></canvas>
+      <canvas id="studio" aria-label="Interactive 3D view of the keyboard and wrist rest" tabindex="0"></canvas>
       <header>
         <h1>Keycult No. 2 TKL</h1>
-        <p>GMK Noire <span>·</span> Disintegration</p>
+        <p id="build-summary">GMK Noire · Disintegration</p>
       </header>
-      <p id="status" role="status">Laddar Blender-modellen…</p>
-      <div id="controls" role="group" aria-label="Scenkontroller" hidden>
+      <details id="configuration" hidden>
+        <summary>Configuration</summary>
+        <div class="config-options">
+          <label>Keycaps <select name="kit"></select></label>
+          <label>Desk mat <select name="mat"></select></label>
+          <fieldset>
+            <legend>Keycult No. 2 TKL</legend>
+            <label>Top case <select name="top"></select></label>
+            <label>Bottom <select name="bottom"></select></label>
+            <label>Bottom pattern <select name="pattern"></select></label>
+            <label>Rubber feet <select name="keyboardFeet"></select></label>
+          </fieldset>
+          <fieldset>
+            <legend>Wrist Rest R2</legend>
+            <label>Base <select name="base"></select></label>
+            <label>Front bar <select name="bar"></select></label>
+            <label>Rubber feet <select name="restFeet"></select></label>
+          </fieldset>
+          <p id="configuration-status" role="status"></p>
+        </div>
+      </details>
+      <p id="status" role="status">Loading the Blender model…</p>
+      <div id="controls" role="group" aria-label="Scene controls" hidden>
         <div class="toolbar">
-          <button type="button" id="reset" title="Återställ objekten och kameran">Återställ</button>
-          <button type="button" id="sound" aria-label="Ljud" aria-pressed="true" title="Ljudet är på">
+          <button type="button" id="reset" title="Reset objects and camera">Reset</button>
+          <button type="button" id="sound" aria-label="Sound" aria-pressed="true" title="Sound is on">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/>
               <path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>

@@ -310,13 +310,13 @@ export function makeSound(asset, enabled = true) {
       if (value) wake();
       else context?.suspend();
     },
-    // For `?ljudinfo`, which shows on a phone why it is silent.
+    // For `?soundinfo`, which shows on a phone why it is silent.
     describe() {
-      if (!enabled) return 'Ljudet är avstängt. Tryck på högtalaren för att slå på det.';
-      return ['Ljudet är på', `motor: ${context?.state ?? 'inte startad'}`,
-        `klocka ${context?.currentTime.toFixed(1) ?? '–'} s`, `${context?.sampleRate ?? '–'} Hz`,
-        `filer ${samples?.count ?? 0}/${FILES.length}`, `försök ${attempts}`, `spelade ${played}`,
-        `ljudläge ${navigator.audioSession?.type ?? 'saknas'}`,
+      if (!enabled) return 'Sound is off. Tap the speaker to enable it.';
+      return ['Sound is on', `engine: ${context?.state ?? 'not started'}`,
+        `clock ${context?.currentTime.toFixed(1) ?? '–'} s`, `${context?.sampleRate ?? '–'} Hz`,
+        `files ${samples?.count ?? 0}/${FILES.length}`, `attempts ${attempts}`, `played ${played}`,
+        `audio mode ${navigator.audioSession?.type ?? 'unavailable'}`,
         ...failures.slice(0, 3)].join(' · ');
     },
     key(...args) {
