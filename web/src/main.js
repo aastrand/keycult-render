@@ -129,6 +129,7 @@ async function start() {
         material.envMap = scene.environment;
         material.envMapIntensity = .84;
         material.specularIntensity = .62;
+        occlusion.setDeckFinish(material.color, material.metalness);
       } else if (material.name.includes('Interior |')) {
         occlusion.shade(material, 2);
       } else if (material.name.includes('muted warm legends')) {

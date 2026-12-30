@@ -300,6 +300,7 @@ export function configureVariants({ panel, summary, status, model, records, mat,
     caseMaterial.metalness = metalness;
     fields.pattern.disabled = !anodized(values.bottom);
     pattern.value = fields.pattern.disabled ? 0 : patterns[values.pattern];
+    occlusion.setDeckFinish(caseMaterial.color, metalness);
     for (const mesh of bottomMeshes) {
       if (values.bottom === 'steel') {
         mesh.material = originals.get(mesh);

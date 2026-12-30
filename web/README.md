@@ -88,7 +88,8 @@ Self-reflections within the keyboard are outside this approximation.
 Use `?compare=close` or `?compare=rear` at 1400 × 900, or `?compare=top` at
 1400 × 915, to use the matched Blender camera with the controls hidden.
 At startup the viewer computes how much of the sky the areas between the keys
-can see. This shading moves with the keyboard.
+can see. This shading moves with the keyboard. The cap shader also approximates
+light bounced from the selected case finish into the keywell.
 
 [Blender and WebGL side by side](previews/blender-vs-web.jpg)
 

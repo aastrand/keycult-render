@@ -92,9 +92,13 @@ export async function keyboardOcclusion(renderer, keyboard) {
     openSky: { value: sky.texture },
     keyArea: { value: area },
     toKeyboard: { value: toLocal },
+    deckBounce: { value: new THREE.Color(0) },
   };
   return {
     update() { uniforms.toKeyboard.value.copy(keyboard.matrixWorld).invert(); },
+    setDeckFinish(color, metalness) {
+      uniforms.deckBounce.value.copy(color).multiplyScalar(.30 * (1 - .55 * metalness));
+    },
     shade(material, strength, { openTops = false } = {}) {
       material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, uniforms, { occlusionStrength: { value: strength }, openTops: { value: Number(openTops) } });
@@ -107,6 +111,7 @@ export async function keyboardOcclusion(renderer, keyboard) {
           uniform mat4 toKeyboard;
           uniform float occlusionStrength;
           uniform float openTops;
+          uniform vec3 deckBounce;
           varying vec3 keyPlace;
           ${DECK}
           float openToLight(vec3 n) {
@@ -125,7 +130,13 @@ export async function keyboardOcclusion(renderer, keyboard) {
             return pow(clamp(sky, 0.02, 1.0), occlusionStrength);
           }
         ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
-          outgoingLight *= openToLight(normalize(mat3(toKeyboard) * inverseTransformDirection(normal, viewMatrix)));
+          vec3 localNormal = normalize(mat3(toKeyboard) * inverseTransformDirection(normal, viewMatrix));
+          float visibility = openToLight(localNormal);
+          outgoingLight *= visibility;
+          // A moving cap can lose sky light as it sinks into the keywell, but
+          // its sides still receive light reflected from the deck and nearby walls.
+          float bounce = openTops * (1.0 - visibility) * (1.0 - smoothstep(0.35, 0.85, localNormal.y));
+          outgoingLight += diffuseColor.rgb * deckBounce * bounce;
           #include <opaque_fragment>
         `);
       };
