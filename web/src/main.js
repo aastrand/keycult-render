@@ -107,8 +107,9 @@ async function start() {
         };
         material.needsUpdate = true;
       } else if (material.name.includes('CR-style black ABS')) {
-        material.color.multiplyScalar(1.8);
-        occlusion.shade(material, .8);
+        material.color.multiplyScalar(1.35);
+        occlusion.shade(material, .8, { openTops: true });
+        material.roughness = .62;
         material.envMap = scene.environment;
         material.envMapIntensity = 1.05;
       } else if (material.name.includes('satin black anodized')) {
@@ -277,7 +278,7 @@ async function start() {
       camera.position.add(offset);
       orbit.update();
     }
-    physics.update(dt, now);
+    const keysMoved = physics.update(dt, now);
     const motion = records.map(({mesh}, index) => {
       const [position, rotation] = lastPose[index];
       const moved = position.distanceToSquared(mesh.position) > 1e-12 ||
@@ -287,7 +288,7 @@ async function start() {
         rotation.copy(mesh.quaternion);
       }
       return moved;
-    }).some(Boolean);
+    }).some(Boolean) || keysMoved;
     settleUntil ??= now + SETTLE_MS;
     const settling = now < settleUntil || settleFrames++ < SETTLE_FRAMES;
     if (settling || cameraChanged || motion || lastCamera.distanceToSquared(camera.position) > 1e-11) {
@@ -308,7 +309,7 @@ async function start() {
   await renderer.compileAsync(scene, camera);
   let settleUntil;
   let settleFrames = 0;
-  if (import.meta.env.DEV) window.studio = { camera, orbit, records, handling };
+  if (import.meta.env.DEV) window.studio = { physics, camera, orbit, records, handling };
   ui.status.hidden = true;
   ui.controls.hidden = false;
   requestAnimationFrame(frame);

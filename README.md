@@ -16,7 +16,7 @@ A Blender study of the black anodized Keycult No. 2 TKL with a mirror-polished s
 
 ## Interactive web studio
 
-[The web studio](https://aastrand.github.io/keycult-render/) shows the Noire build in the browser, on desktop and mobile. The keyboard and wrist rest are rigid bodies with their estimated masses, so you can lift, stack and throw them. The polished baseplate reflects the mat and the wrist rest as they move.
+[The web studio](https://aastrand.github.io/keycult-render/) shows the Noire build in the browser, on desktop and mobile. The keyboard and wrist rest are rigid bodies with their estimated masses, so you can lift, stack and throw them. Each key has its own spring with 4 mm of travel and sinks under whatever presses on it. The polished baseplate reflects the mat and the wrist rest as they move.
 
 Whatever you start dragging is what you control:
 

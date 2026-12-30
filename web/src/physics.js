@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { makeKeys } from './keys.js';
 import { REST_HALF_WIDTH, restProfile } from './rest.js';
 
 // Short steps resolve the quick corner-to-corner rattle after an impact.
@@ -26,6 +27,7 @@ function wedge(x, zFront, zBack, bottom, frontHeight, backHeight) {
 const FEET = [-.1618, .1618].flatMap(x => [-.00465, -.11915].map(z => [x, z]));
 const FEET_ONLY_HIT_REST = 0x00020004;
 const REST_GROUP = 0x0004ffff;
+const MAT = { halfWidth: .449, halfDepth: .199, floor: -.0041 };
 const geometry = {
   keyboard: wedge(.1775, 0, -.143, .0015, .027, .048),
 };
@@ -43,7 +45,7 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
   world.integrationParameters.contact_natural_frequency = 300;
   world.createCollider(RAPIER.ColliderDesc.cuboid(4, .08, 4)
     .setTranslation(0, -.0841, 0).setFriction(.55).setRestitution(.50));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(.449, .002, .199)
+  world.createCollider(RAPIER.ColliderDesc.cuboid(MAT.halfWidth, .002, MAT.halfDepth)
     .setTranslation(0, -.002, matCenterZ).setFriction(.62).setRestitution(.50));
 
   for (const record of records) {
@@ -67,6 +69,11 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
     record.home = mesh.position.clone();
     record.homeRotation = mesh.quaternion.clone();
   }
+
+  const keys = makeKeys(records.find(record => record.id === 'keyboard'), records.find(record => record.id === 'rest'), {
+    profile: restProfile(restGap), halfWidth: REST_HALF_WIDTH,
+    groundAt: (x, z) => Math.abs(x) < MAT.halfWidth && Math.abs(z - matCenterZ) < MAT.halfDepth ? 0 : MAT.floor,
+  });
 
   let accumulator = 0;
   let reset = null;
@@ -128,12 +135,15 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
   }
 
   return {
+    keys: keys.keys,
     hold(record) {
       if (reset || grips.size) return false;
       record.quiet = 0;
       record.body.setLinearDamping(0);
       record.body.setAngularDamping(0);
       record.body.setGravityScale(0, true);
+      // Whatever lies on the held object must notice when it moves away.
+      for (const { body } of records) body.wakeUp();
       grips.set(record, { position: record.mesh.position.clone(), rotation: record.mesh.quaternion.clone() });
       return true;
     },
@@ -147,6 +157,7 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
     release,
     beginReset(now) {
       grips.clear();
+      keys.clear();
       reset = {
         started: now,
         starts: records.map(record => {
@@ -175,12 +186,13 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
           }
         });
         if (t === 1) reset = null;
-        return;
+        return keys.show(dt);
       }
       accumulator += Math.min(dt, .05);
       for (const record of records) if (!grips.has(record)) absorb(record, dt);
       while (accumulator >= STEP) {
         driveGrips();
+        keys.step(STEP);
         world.step();
         accumulator -= STEP;
       }
@@ -189,6 +201,7 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
         mesh.position.copy(body.translation());
         mesh.quaternion.copy(body.rotation());
       }
+      return keys.show(dt);
     },
   };
 }

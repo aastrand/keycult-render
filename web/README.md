@@ -60,7 +60,12 @@ NovelKeys anger valnöt och anodiserat aluminium. Stödets massa beräknas genom
 att integrera den modellerade profilen med 610 kg/m³ för valnöt och 2 700 kg/m³
 för aluminium. Stödets verkliga vikt och de båda objektens verkliga
 tyngdpunkter har inte uppmätts. Tangentbordets kollisionskropp är en förenklad kil
-med fyra gummifötter, medan stödet använder sin modellerade profil. Friktion och studs är inställda på känsla.
+med fyra gummifötter, medan stödet använder sin modellerade profil.
+
+Varje tangent har en egen fjäder med 4 mm slag (`src/keys.js`). Den trycks ner av
+mattan, golvet eller handledsstödet och trycker tillbaka lika mycket. Upp och ner
+vilar tangentbordet därför på sina tangenter tills chassikanten tar i.
+Fjäderkraften, ungefär 60 g i botten, är uppskattad. Friktion och studs är inställda på känsla.
 [NovelKeys](https://novelkeys.com/collections/keycult/products/keycult-wrist-rests-r2) ·
 [COFORD, Guide to Hardwoods](https://www.coford.ie/media/coford/content/publications/projectreports/GuideHardwoods.pdf#page=52) ·
 [INL, materialdensiteter](https://inldigitallibrary.inl.gov/sites/sti/sti/Sort_12385.pdf#page=7)

@@ -95,9 +95,9 @@ export async function keyboardOcclusion(renderer, keyboard) {
   };
   return {
     update() { uniforms.toKeyboard.value.copy(keyboard.matrixWorld).invert(); },
-    shade(material, strength) {
+    shade(material, strength, { openTops = false } = {}) {
       material.onBeforeCompile = shader => {
-        Object.assign(shader.uniforms, uniforms, { occlusionStrength: { value: strength } });
+        Object.assign(shader.uniforms, uniforms, { occlusionStrength: { value: strength }, openTops: { value: Number(openTops) } });
         shader.vertexShader = 'uniform mat4 toKeyboard;\nvarying vec3 keyPlace;\n' + shader.vertexShader.replace(
           '#include <project_vertex>', `#include <project_vertex>
           keyPlace = (toKeyboard * modelMatrix * vec4(transformed, 1.0)).xyz;`);
@@ -106,6 +106,7 @@ export async function keyboardOcclusion(renderer, keyboard) {
           uniform vec4 keyArea;
           uniform mat4 toKeyboard;
           uniform float occlusionStrength;
+          uniform float openTops;
           varying vec3 keyPlace;
           ${DECK}
           float openToLight(vec3 n) {
@@ -115,8 +116,8 @@ export async function keyboardOcclusion(renderer, keyboard) {
             float sky = mix(open.x, open.y, smoothstep(LEVELS.x, LEVELS.y, level));
             sky = mix(sky, open.z, smoothstep(LEVELS.y, LEVELS.z, level));
             sky = mix(sky, open.w, smoothstep(LEVELS.z, LEVELS.w, level));
-            // The dished key tops sit above their neighbors, so little blocks them.
-            sky = mix(sky, 1.0, 0.8 * smoothstep(0.86, 0.97, n.y) * smoothstep(0.003, 0.005, level));
+            // Key tops see the whole sky. Shading their dish would look like gloss.
+            sky = mix(sky, 1.0, openTops * smoothstep(0.55, 0.85, n.y));
             // The outer walls and everything beyond them face open space.
             vec2 inside = min(at.xz - vec2(keyArea.x, keyArea.y - keyArea.w),
               vec2(keyArea.x + keyArea.z, keyArea.y) - at.xz) - ${MARGIN.toFixed(4)};
