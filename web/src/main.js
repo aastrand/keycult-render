@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { makePhysics } from './physics.js';
 import { bindHandling } from './handling.js';
 import { lightStudio } from './lighting.js';
+import { keyboardOcclusion } from './occlusion.js';
 import { reflectMat } from './reflection.js';
 
 const asset = path => globalThis.keycultAssets?.[path] ??
@@ -74,6 +75,7 @@ async function start() {
   normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
   normal.repeat.set(900 / .38, 400 / .38);
   normal.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const occlusion = await keyboardOcclusion(renderer, find('Keyboard'));
   let steel;
   let mat;
   const tunedMaterials = new Set();
@@ -105,16 +107,20 @@ async function start() {
         };
         material.needsUpdate = true;
       } else if (material.name.includes('CR-style black ABS')) {
-        material.color.multiplyScalar(1.74);
+        material.color.multiplyScalar(1.8);
+        occlusion.shade(material, .8);
         material.envMap = scene.environment;
         material.envMapIntensity = 1.05;
       } else if (material.name.includes('satin black anodized')) {
         // Bead-blasted anodizing scatters more than the renderer's area lights imply.
-        material.color.multiplyScalar(1.5);
-        material.roughness = .64;
+        material.color.multiplyScalar(1.3);
+        occlusion.shade(material, 1.2);
+        material.roughness = .6;
         material.envMap = scene.environment;
-        material.envMapIntensity = .76;
-        material.specularIntensity = .54;
+        material.envMapIntensity = .84;
+        material.specularIntensity = .62;
+      } else if (material.name.includes('Interior |')) {
+        occlusion.shade(material, 2);
       } else if (material.name.includes('muted warm legends')) {
         material.color.multiplyScalar(1.22);
         material.emissive.copy(material.color);
@@ -286,6 +292,8 @@ async function start() {
     const settling = now < settleUntil || settleFrames++ < SETTLE_FRAMES;
     if (settling || cameraChanged || motion || lastCamera.distanceToSquared(camera.position) > 1e-11) {
       studio.follow(camera);
+      scene.updateMatrixWorld();
+      occlusion.update();
       reflection.update();
       renderer.render(scene, camera);
       lastCamera.copy(camera.position);

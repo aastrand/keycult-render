@@ -81,5 +81,9 @@ Jämför med galleriets PNG-bilder genom att öppna `?compare=close` eller
 `?compare=rear` vid 1400 × 900, eller `?compare=top` vid 1400 × 915. De lägena använder exakt
 kamerautsnitt från Blender och döljer kontrollerna.
 
-[Se Blender och webbvyn sida vid sida](previews/blender-vs-web.jpg). Webbvyns
-aluminium är medvetet mörkare än Blenders, så att det skiljer sig från tangenterna.
+Mjukljusen och miljöljuset kastar inga skuggor i WebGL. Därför räknas det ut en
+gång vid laddning hur öppet varje ställe på tangentbordet är uppåt. Det ger
+svärtan mellan tangenterna och följer med när tangentbordet flyttas
+(`src/occlusion.js`).
+
+[Se Blender och webbvyn sida vid sida](previews/blender-vs-web.jpg).
