@@ -23,7 +23,7 @@ BASE = {
     '80082': (77.9, 11.99, (53.1, 67.9, 79.9, 91.9, 103.9, 115.9), (101.9, 156.0, 210.1), 261.2),
     'metropolis': (28.8, 12.93, (51.4, 67.6, 80.5, 93.4, 106.3, 119.2), (54.9, 113.1, 171.4), 226.4),
     'wob': (29.1, 13.47, (41.7, 58.2, 71.7, 85.2, 98.6, 112.1), (56.2, 117, 177.6), 234.8),
-    'bow': (108.5, 12.61, (51.0, 66.8, 79.4, 92.1, 104.8, 117.4), (133.7, 190.6, 247.3), 297.8),
+    'bow': (107.75, 12.53, (51.0, 66.8, 79.4, 92.1, 104.8, 117.4), (132.9, 189.7, 246.4), 298.45),
 }
 
 # The Latin labels identify the keyboard positions. Each coordinate picks a
@@ -178,7 +178,16 @@ def trace(key, face, images, scratch):
     delta = pixels - surface
     kit = face.card.split('-')[0]
     cutoff = 37
-    if kit in ('botanical', '80082', 'bow') and (surface.mean() > 99 or surface[0] > 170):
+    if kit == 'bow':
+        # The pale render has perspective shadows and contact darkening around
+        # each cap. They are much lighter than the printed ink.
+        distance = -delta.mean(axis=2)
+        cutoff = 100
+    elif kit == 'wob':
+        # Trace the white core of the letters instead of the render's halo.
+        distance = delta.mean(axis=2)
+        cutoff = 88
+    elif kit in ('botanical', '80082') and (surface.mean() > 99 or surface[0] > 170):
         distance = -delta.mean(axis=2)
         cutoff = 43
     elif kit == 'metropolis' and (surface[0] > 160 or surface[1] > 120):
