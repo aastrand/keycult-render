@@ -40,12 +40,27 @@ const KNOCKS = { wood: ['wood-1', 'wood-2', 'wood-3'], metal: ['metal-1', 'metal
 const FILES = [...PRESSES.map(name => `press-${name}`), ...RELEASES.map(name => `release-${name}`),
   ...Object.values(KNOCKS).flat()];
 
-export async function fetchSamples(asset) {
-  return Object.fromEntries(await Promise.all(FILES.map(async name => {
-    const response = await fetch(asset(`sounds/${name}.mp3`));
-    if (!response.ok) throw new Error(`Ljudet ${name} kunde inte läsas.`);
-    return [name, await response.arrayBuffer()];
-  })));
+// One file that fails to load or decode only silences that one sound.
+const failures = [];
+let played = 0;
+async function gather(names, read) {
+  const entries = await Promise.all(names.map(async name => {
+    try {
+      return [name, await read(name)];
+    } catch (error) {
+      failures.push(`${name}: ${error.message ?? error}`);
+      return null;
+    }
+  }));
+  return Object.fromEntries(entries.filter(Boolean));
+}
+
+export function fetchSamples(asset) {
+  return gather(FILES, async name => {
+    const response = await fetch(asset(`sounds/${name}.wav`));
+    if (!response.ok) throw new Error(`svar ${response.status}`);
+    return response.arrayBuffer();
+  });
 }
 
 // Scraping: noise broken into irregular grains. Played faster, the grains come
@@ -72,7 +87,7 @@ const SCRAPES = {
 };
 
 export async function decodeSamples(context, files) {
-  const load = async name => {
+  const samples = await gather(Object.keys(files), async name => {
     const buffer = await context.decodeAudioData(files[name].slice(0));
     // Skip the silent lead-in, which varies from file to file, and level them.
     const data = buffer.getChannelData(0);
@@ -80,13 +95,15 @@ export async function decodeSamples(context, files) {
     for (const value of data) peak = Math.max(peak, Math.abs(value));
     const start = data.findIndex(value => Math.abs(value) > peak * .015);
     return { buffer, start: Math.max(0, start / buffer.sampleRate - .0008), peak };
+  });
+  const switches = (kind, names) => Object.fromEntries(names.map(name =>
+    [name, samples[`${kind}-${name}`] ?? samples[`${kind}-generic-r2`] ?? samples[`${kind}-generic`]]));
+  return {
+    count: Object.keys(samples).length,
+    press: switches('press', PRESSES), release: switches('release', RELEASES),
+    knocks: Object.fromEntries(Object.entries(KNOCKS).map(([kind, names]) =>
+      [kind, names.map(name => samples[name]).filter(Boolean)])),
   };
-  const set = async (kind, names) => Object.fromEntries(await Promise.all(
-    names.map(async name => [name, await load(`${kind}-${name}`)])));
-  const [press, release] = await Promise.all([set('press', PRESSES), set('release', RELEASES)]);
-  const knocks = Object.fromEntries(await Promise.all(Object.entries(KNOCKS).map(async ([kind, names]) =>
-    [kind, await Promise.all(names.map(load))])));
-  return { press, release, knocks };
 }
 
 export function makeVoices(context, samples, destination = context.destination) {
@@ -152,6 +169,7 @@ export function makeVoices(context, samples, destination = context.destination) 
     source.connect(tone).connect(gain).connect(side).connect(into);
     source.onended = () => { voices--; };
     source.start(when, start);
+    played++;
   }
 
   function character({ code, row, index }) {
@@ -178,6 +196,7 @@ export function makeVoices(context, samples, destination = context.destination) 
       const share = 1 / Math.sqrt(Math.max(1, crowd / 5));
       const pressed = kind === 'press';
       const sample = samples[kind][pressed ? sound.press : sound.release];
+      if (!sample) return;
       // Around .5 is normal typing and leaves the recording alone. Softer gets
       // darker and lower, harder a little higher.
       play(sample.buffer, {
@@ -200,6 +219,7 @@ export function makeVoices(context, samples, destination = context.destination) 
       }
       const strike = (name, level, rate, brightness) => {
         const choice = samples.knocks[name][Math.floor(Math.random() * samples.knocks[name].length)];
+        if (!choice) return;
         play(choice.buffer, { when, start: choice.start, pan, level: level / choice.peak, rate: rate * wobble, brightness });
       };
       if (steel) {
@@ -232,34 +252,55 @@ export function makeVoices(context, samples, destination = context.destination) 
 export function makeSound(asset) {
   let voices = null;
   let context = null;
+  let samples = null;
   let enabled = true;
+  let first = null;
+  let attempts = 0;
+  let asked = 0;
   // Files arrive with the page, so only decoding waits for the first tap.
   const files = fetchSamples(asset);
-  files.catch(error => console.warn(error));
-  let first = null;
-  function wake() {
-    if (!enabled) return;
-    if (!context) {
-      const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
-      if (!Context) return;
-      context = new Context({ latencyHint: 'interactive' });
-      files.then(data => decodeSamples(context, data)).then(async samples => {
-        voices = makeVoices(context, samples);
-        await context.resume();
-        // The tap that started the audio should be heard too.
-        if (first && performance.now() - first.time < 400 && ready()) voices.key(...first.args);
-        first = null;
-      }).catch(error => console.warn(error));
-    }
-    if (context.state !== 'running') context.resume();
+  const ready = () => enabled && voices && context.state === 'running';
+
+  function open() {
+    const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+    if (!Context) return;
+    context?.close().catch(() => {});
+    voices = null;
+    attempts++;
+    asked = performance.now();
+    const opened = new Context();
+    context = opened;
+    const replay = () => {
+      // The tap that started the audio should be heard too.
+      if (!first || !ready()) return;
+      if (performance.now() - first.time < 600) voices.key(...first.args);
+      first = null;
+    };
+    opened.onstatechange = replay;
+    (async () => {
+      samples ??= await decodeSamples(opened, await files);
+      if (context !== opened) return;
+      voices = makeVoices(opened, samples);
+      replay();
+    })().catch(error => failures.push(String(error)));
   }
-  for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, wake, { capture: true });
+
+  function wake(event) {
+    if (!enabled) return;
+    // A finger going down doesn't count as permission yet, only lifting it does.
+    if (event?.type === 'pointerdown' && event.pointerType !== 'mouse') return;
+    // Some phones leave the first attempt stuck. Start over on a later tap.
+    if (!context || (context.state !== 'running' && performance.now() - asked > 700)) open();
+    if (context && context.state !== 'running') context.resume().catch(() => {});
+  }
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
+    window.addEventListener(type, wake, { capture: true });
+  }
   document.addEventListener('visibilitychange', () => {
     if (!context) return;
     if (document.hidden) context.suspend();
-    else if (enabled) context.resume();
+    else if (enabled) context.resume().catch(() => {});
   });
-  const ready = () => enabled && voices && context.state === 'running';
   return {
     get enabled() { return enabled; },
     set enabled(value) {
@@ -267,9 +308,16 @@ export function makeSound(asset) {
       if (value) wake();
       else context?.suspend();
     },
+    // For `?ljudinfo`, which shows on a phone why it is silent.
+    describe() {
+      return [`Ljud ${enabled ? 'på' : 'av'}`, `motor: ${context?.state ?? 'inte startad'}`,
+        `klocka ${context?.currentTime.toFixed(1) ?? '–'} s`, `${context?.sampleRate ?? '–'} Hz`,
+        `filer ${samples?.count ?? 0}/${FILES.length}`, `försök ${attempts}`, `spelade ${played}`,
+        ...failures.slice(0, 3)].join(' · ');
+    },
     key(...args) {
       if (ready()) voices.key(...args);
-      else if (enabled && context && args[0] === 'press') first ??= { time: performance.now(), args };
+      else if (enabled && args[0] === 'press') first = { time: performance.now(), args };
     },
     impact(...args) { if (ready()) voices.impact(...args); },
     slide(...args) { if (ready()) voices.slide(...args); },

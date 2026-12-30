@@ -272,6 +272,11 @@ async function start() {
     heldKeys.clear();
     for (const key of physics.keys) physics.lift(key);
   });
+  if (query.has('ljudinfo')) {
+    ui.help.hidden = true;
+    ui.soundinfo.hidden = false;
+    setInterval(() => { ui.soundinfo.textContent = sound.describe(); }, 300);
+  }
   ui.sound.onclick = event => {
     if (event.detail) ui.sound.blur();
     sound.enabled = !sound.enabled;

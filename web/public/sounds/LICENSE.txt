@@ -1,4 +1,4 @@
-press-*.mp3 and release-*.mp3
+press-*.wav and release-*.wav (converted to WAV)
 Gateron Ink Black recordings from https://github.com/tplai/kbsim
 
 Copyright (c) Thomas Lai
@@ -10,6 +10,6 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-wood-*.mp3, metal-*.mp3, steel-*.mp3 and ring-*.mp3
+wood-*.wav, metal-*.wav, steel-*.wav and ring-*.wav
 Impact Sounds by Kenney (https://kenney.nl/assets/impact-sounds), CC0 1.0, public domain.
-Taken from https://github.com/Boyquotes/kenney-impact-sounds-for-godot and converted to MP3.
+Taken from https://github.com/Boyquotes/kenney-impact-sounds-for-godot and converted to WAV.

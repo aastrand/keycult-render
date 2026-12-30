@@ -7,10 +7,10 @@ const style = html.match(/<link rel="stylesheet"[^>]+href="\/([^"]+)">/);
 if (!script || !style) throw new Error('Missing built JavaScript or stylesheet.');
 
 const assets = {};
-const sounds = (await readdir('dist/sounds')).filter(file => file.endsWith('.mp3'));
+const sounds = (await readdir('dist/sounds')).filter(file => file.endsWith('.wav'));
 for (const [file, type] of [
   ['noire.glb', 'model/gltf-binary'], ['weave.png', 'image/png'], ['scene.json', 'application/json'],
-  ...sounds.map(file => [`sounds/${file}`, 'audio/mpeg']),
+  ...sounds.map(file => [`sounds/${file}`, 'audio/wav']),
 ]) {
   const data = await readFile(`dist/${file}`);
   assets[file] = `data:${type};base64,${data.toString('base64')}`;
