@@ -110,11 +110,11 @@ async function start() {
         material.envMapIntensity = 1.05;
       } else if (material.name.includes('satin black anodized')) {
         // Bead-blasted anodizing scatters more than the renderer's area lights imply.
-        material.color.multiplyScalar(1.15);
+        material.color.multiplyScalar(1.5);
         material.roughness = .64;
         material.envMap = scene.environment;
-        material.envMapIntensity = 0.58;
-        material.specularIntensity = 0.46;
+        material.envMapIntensity = .76;
+        material.specularIntensity = .54;
       } else if (material.name.includes('muted warm legends')) {
         material.color.multiplyScalar(1.22);
         material.emissive.copy(material.color);

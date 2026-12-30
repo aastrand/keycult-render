@@ -59,8 +59,8 @@ modellerade geometrin plus en uppskattning av elektroniken, switcharna och keyca
 NovelKeys anger valnöt och anodiserat aluminium. Stödets massa beräknas genom
 att integrera den modellerade profilen med 610 kg/m³ för valnöt och 2 700 kg/m³
 för aluminium. Stödets verkliga vikt och de båda objektens verkliga
-tyngdpunkter har inte uppmätts. Tangentbordets kollisionskropp är en förenklad kil,
-medan stödet använder sin modellerade profil. Friktion och studs är inställda på känsla.
+tyngdpunkter har inte uppmätts. Tangentbordets kollisionskropp är en förenklad kil
+med fyra gummifötter, medan stödet använder sin modellerade profil. Friktion och studs är inställda på känsla.
 [NovelKeys](https://novelkeys.com/collections/keycult/products/keycult-wrist-rests-r2) ·
 [COFORD, Guide to Hardwoods](https://www.coford.ie/media/coford/content/publications/projectreports/GuideHardwoods.pdf#page=52) ·
 [INL, materialdensiteter](https://inldigitallibrary.inl.gov/sites/sti/sti/Sort_12385.pdf#page=7)

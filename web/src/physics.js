@@ -21,6 +21,11 @@ function wedge(x, zFront, zBack, bottom, frontHeight, backHeight) {
     -x, backHeight, zBack, x, backHeight, zBack]);
 }
 
+// Rubber feet, in meters: center x and z. They press into the cloth, so they
+// only collide with the wrist rest and never with the ground.
+const FEET = [-.1618, .1618].flatMap(x => [-.00465, -.11915].map(z => [x, z]));
+const FEET_ONLY_HIT_REST = 0x00020004;
+const REST_GROUP = 0x0004ffff;
 const geometry = {
   keyboard: wedge(.1775, 0, -.143, .0015, .027, .048),
 };
@@ -34,10 +39,12 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
   world.timestep = STEP;
   world.lengthUnit = .18;
   world.numSolverIterations = 8;
+  // The default contacts are soft enough for steel to sink millimeters into wood.
+  world.integrationParameters.contact_natural_frequency = 300;
   world.createCollider(RAPIER.ColliderDesc.cuboid(4, .08, 4)
     .setTranslation(0, -.0841, 0).setFriction(.55).setRestitution(.50));
   world.createCollider(RAPIER.ColliderDesc.cuboid(.449, .002, .199)
-    .setTranslation(0, -.002, matCenterZ).setFriction(.62).setRestitution(.42));
+    .setTranslation(0, -.002, matCenterZ).setFriction(.62).setRestitution(.50));
 
   for (const record of records) {
     const { mesh, mass, center, inertia, id } = record;
@@ -48,7 +55,14 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
       .setAdditionalMassProperties(mass, c, i, { x: 0, y: 0, z: 0, w: 1 })
       .setLinearDamping(AIR_DRAG).setAngularDamping(AIR_SPIN_DRAG).setCcdEnabled(true).setSleeping(true));
     record.collider = world.createCollider(RAPIER.ColliderDesc.convexHull(geometry[id])
-      .setDensity(0).setFriction(.62).setRestitution(id === 'rest' ? .46 : .42), body);
+      .setDensity(0).setFriction(.62).setRestitution(id === 'rest' ? .48 : .50), body);
+    record.colliders = [record.collider];
+    if (id === 'rest') record.collider.setCollisionGroups(REST_GROUP);
+    else for (const [x, z] of FEET) {
+      record.colliders.push(world.createCollider(RAPIER.ColliderDesc.cuboid(.0104, .0012, .002)
+        .setTranslation(x, .0013, z).setCollisionGroups(FEET_ONLY_HIT_REST)
+        .setDensity(0).setFriction(.8).setRestitution(.3), body));
+    }
     record.body = body;
     record.home = mesh.position.clone();
     record.homeRotation = mesh.quaternion.clone();
@@ -138,7 +152,7 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
         starts: records.map(record => {
           record.body.setGravityScale(1, false);
           record.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
-          record.collider.setEnabled(false);
+          for (const collider of record.colliders) collider.setEnabled(false);
           return [record.mesh.position.clone(), record.mesh.quaternion.clone()];
         })
       };
@@ -154,7 +168,7 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
           pose(record, next, rotation.clone().slerp(record.homeRotation, eased));
           if (t === 1) {
             record.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-            record.collider.setEnabled(true);
+            for (const collider of record.colliders) collider.setEnabled(true);
             record.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
             record.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
             record.body.sleep();
