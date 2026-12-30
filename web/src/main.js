@@ -10,7 +10,7 @@ import { makeSound } from './sound.js';
 import { reflectMat } from './reflection.js';
 import { configureVariants } from './variants.js';
 
-const asset = path => globalThis.keycultAssets?.[path] ??
+const asset = path => globalThis.keycultAsset?.(path) ??
   new URL(path, new URL(import.meta.env.BASE_URL, window.location.href)).href;
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
 const query = new URLSearchParams(location.search);

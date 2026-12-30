@@ -6,29 +6,41 @@ const script = html.match(/<script type="module"[^>]+src="\/([^"]+)"><\/script>/
 const style = html.match(/<link rel="stylesheet"[^>]+href="\/([^"]+)">/);
 if (!script || !style) throw new Error('Missing built JavaScript or stylesheet.');
 
-const assets = {};
+const assets = [];
+const kits = (await readdir('dist')).filter(file => /^caps-.*\.glb$/.test(file));
 const sounds = (await readdir('dist/sounds')).filter(file => file.endsWith('.wav'));
 const mats = (await readdir('dist/mats')).filter(file => file.endsWith('.jpg'));
 for (const [file, type] of [
   ['noire.glb', 'model/gltf-binary'], ['weave.png', 'image/png'], ['scene.json', 'application/json'],
-  ['caps-foundation.glb', 'model/gltf-binary'], ['caps-dualshot2.glb', 'model/gltf-binary'],
+  ...kits.map(file => [file, 'model/gltf-binary']),
   ...mats.map(file => [`mats/${file}`, 'image/jpeg']),
   ...sounds.map(file => [`sounds/${file}`, 'audio/wav']),
 ]) {
   const data = await readFile(`dist/${file}`);
-  assets[file] = `data:${type};base64,${data.toString('base64')}`;
+  assets.push(`<script type="application/octet-stream" data-asset="${file}" data-type="${type}">${data.toString('base64')}</script>`);
 }
 const code = await readFile(`dist/${script[1]}`, 'utf8');
 const css = await readFile(`dist/${style[1]}`, 'utf8');
 html = html.replace(script[0], () => `<script type="module">
-const studioAssetData = ${JSON.stringify(assets)};
-globalThis.keycultAssets = Object.fromEntries(await Promise.all(
-  Object.entries(studioAssetData).map(async ([name, data]) =>
-    [name, URL.createObjectURL(await (await fetch(data)).blob())])
-));
+const studioAssetData = new Map(Array.from(document.querySelectorAll('script[data-asset]'),
+  element => [element.dataset.asset, element]));
+const studioAssetURLs = new Map();
+globalThis.keycultAsset = name => {
+  if (studioAssetURLs.has(name)) return studioAssetURLs.get(name);
+  const element = studioAssetData.get(name);
+  if (!element) return;
+  const base64 = element.textContent;
+  const bytes = Uint8Array.fromBase64?.(base64) ?? Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: element.dataset.type }));
+  studioAssetURLs.set(name, url);
+  studioAssetData.delete(name);
+  element.remove();
+  return url;
+};
 ${code.replace(/<\/script/gi, '<\\/script')}
 </script>`)
-  .replace(style[0], () => `<style>${css}</style>`);
+  .replace(style[0], () => `<style>${css}</style>`)
+  .replace('</body>', () => `${assets.join('\n')}\n</body>`);
 await writeFile('dist/keycult-studio.html', html);
 
 const localRedirect = `<script>
