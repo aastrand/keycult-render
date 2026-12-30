@@ -26,7 +26,9 @@ Whatever you start dragging is what you control:
 | Two fingers / right drag | Move it, or let go mid-motion to throw it | Pan |
 | Pinch / scroll | Raise or lower it while holding it | Zoom |
 
-Double-tap or double-click an object to move closer. **Återställ** (Reset) or `R` puts everything back.
+Type on your keyboard, or tap a key, to press it. Double-tap or double-click an object, other than a key, to move closer. Shift with the arrow keys rotates the view. **Återställ** (Reset) puts everything back.
+
+Keys, impacts and sliding have sound, driven by the physics. It starts with your first tap or key press, and **Ljud på** (Sound on) turns it off. The switch recordings are Gateron Ink Black from [kbsim](https://github.com/tplai/kbsim), tuned toward the Oil King. The wood and metal knocks are from Kenney's Impact Sounds. [Sound licenses](web/public/sounds/LICENSE.txt)
 
 To run it locally:
 

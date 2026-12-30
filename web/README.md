@@ -28,9 +28,23 @@ Det du börjar dra i är det du styr.
 | Två fingrar / högerdrag | flytta, eller kasta genom att släppa i farten | panorera |
 | Nyp / scroll | höj och sänk medan du håller i prylen | zooma |
 
-Skift-drag fungerar som högerdrag. Dubbeltryck eller dubbelklicka på en pryl för
-att gå närmare, eller i bakgrunden för att återställa kameran. Pilarna och `+` / `-`
-styr också kameran. **Återställ** eller `R` ställer tillbaka allt.
+Skift-drag fungerar som högerdrag. Skriv på tangentbordet eller klicka på en
+tangent för att trycka ner den. Dubbeltryck på en pryl, utom på tangenterna, för
+att gå närmare, eller i bakgrunden för att återställa kameran. Skift och pilarna
+roterar vyn. **Återställ** ställer tillbaka allt.
+
+## Ljud
+
+Ljudet startar vid första trycket och går att stänga av (`src/sound.js`).
+
+- Tangenterna använder inspelningar av Gateron Ink Black från kbsim, stämda mot
+  Oil King. Varje tangent har en egen klang, och hårda slag låter ljusare än mjuka.
+  En tangent klickar bara om den trycks ner med fart.
+- Stötar låter som tyg, trä mot aluminium eller aluminium mot aluminium, beroende
+  på var kropparna möts.
+- Raspet när något glider följer friktionskraften och farten.
+
+Källor och licenser finns i [`public/sounds/LICENSE.txt`](public/sounds/LICENSE.txt).
 
 ## Reflektioner
 

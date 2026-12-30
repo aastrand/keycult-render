@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { nameKeys } from './layout.js';
 
 // Every key rides on its own spring. Whatever presses on a key top pushes it
 // down by up to 4 mm, and the spring pushes back on both bodies.
@@ -18,6 +19,12 @@ const SPACING = .006;
 // Deeper overlap means something is beside the key, not on top of it.
 const REACH = .0075;
 const WAKE_SPEED = .02;
+const FINGER_SPEED = .3; // m/s
+// A cap pressed down slower than this is silent, also when something slides
+// across it. Faster than SLAM is as loud as it gets.
+const QUIET = .08;
+const AUDIBLE_TRAVEL = .0005;
+const SLAM = 1.2;
 
 // Points across the key top. The rim is higher than the dish, so sample its
 // four corners and fill in between them.
@@ -59,7 +66,7 @@ function profilePlanes(profile) {
   });
 }
 
-export function makeKeys(keyboard, rest, { profile, halfWidth, groundAt }) {
+export function makeKeys(keyboard, rest, { profile, halfWidth, groundAt, emit, slid }) {
   const planes = [...profilePlanes(profile), [1, 0, 0, halfWidth], [-1, 0, 0, halfWidth]];
   const keys = [];
   keyboard.mesh.updateWorldMatrix(true, true);
@@ -67,14 +74,20 @@ export function makeKeys(keyboard, rest, { profile, halfWidth, groundAt }) {
   keyboard.mesh.traverse(object => {
     if (!/^Key[ _]/.test(object.userData.name ?? object.name) || !object.isMesh) return;
     const matrix = toKeyboard.clone().multiply(object.matrixWorld);
+    object.geometry.computeBoundingBox();
     keys.push({
       object, home: object.position.clone(),
       lift: new THREE.Vector3(0, 1, 0).applyQuaternion(object.quaternion),
       axis: new THREE.Vector3(0, 1, 0).transformDirection(matrix),
       points: new Float32Array(topPoints(object, matrix)),
-      depth: 0, pressed: 0, touching: null, here: new THREE.Vector3(), there: new THREE.Vector3(),
+      width: object.geometry.boundingBox.max.x - object.geometry.boundingBox.min.x,
+      depth: 0, pressed: 0, last: 0, peak: 0, deepest: 0, finger: 0, held: false,
+      closing: 0, clicked: false,
+      touching: null, here: new THREE.Vector3(), there: new THREE.Vector3(),
     });
   });
+
+  nameKeys(keys);
 
   const kPos = new THREE.Vector3(), kRot = new THREE.Quaternion(), kCom = new THREE.Vector3();
   const rPos = new THREE.Vector3(), rRot = new THREE.Quaternion(), rCom = new THREE.Vector3();
@@ -152,6 +165,7 @@ export function makeKeys(keyboard, rest, { profile, halfWidth, groundAt }) {
     if (against) speed.sub(velocityAt(rest.body, rCom, spot, other));
     const facing = Math.max(.3, -axis.dot(normal));
     const closing = -speed.dot(normal) / facing;
+    key.closing = closing;
     const travel = Math.min(key.depth, TRAVEL);
     const load = THREE.MathUtils.clamp(PRELOAD * Math.min(1, key.depth / .0002) + STIFFNESS * travel +
       BOTTOM_STIFFNESS * Math.max(0, key.depth - TRAVEL) + DAMPING * closing, 0, MAX_FORCE) / facing;
@@ -169,6 +183,7 @@ export function makeKeys(keyboard, rest, { profile, halfWidth, groundAt }) {
     slip.sub(other);
     slip.addScaledVector(normal, -slip.dot(normal));
     speed.addScaledVector(normal, -speed.dot(normal));
+    slid(against ? 'keys' : 'cloth', load, speed.length());
     force.copy(slip).multiplyScalar(-GRIP_STIFFNESS).addScaledVector(speed, -GRIP_DAMPING);
     const limit = GRIP * load;
     if (force.length() > limit) {
@@ -195,6 +210,18 @@ export function makeKeys(keyboard, rest, { profile, halfWidth, groundAt }) {
     body.applyImpulseAtPoint(force, spot, false);
   }
 
+  // A key sounds when it stops after sinking, as loud as it was fast.
+  function listen(key, dt, struck) {
+    // Sliding onto a cap from the side pushes it down too, but nothing hits it.
+    const speed = Math.min((key.depth - key.last) / dt, key.closing);
+    key.last = key.depth;
+    if (speed > key.peak) key.peak = speed;
+    else if (key.peak > 0 && speed < key.peak * .3) {
+      if (key.peak > QUIET && key.depth > AUDIBLE_TRAVEL) struck.push(key);
+      else key.peak = 0;
+    }
+  }
+  const struck = [];
   const inverseK = new THREE.Quaternion(), inverseR = new THREE.Quaternion();
   return {
     keys,
@@ -214,28 +241,57 @@ export function makeKeys(keyboard, rest, { profile, halfWidth, groundAt }) {
       for (const key of keys) {
         const surface = measure(key, nearRest);
         if (surface) push(key, surface, dt);
-        else key.touching = null;
+        else {
+          key.touching = null;
+          key.closing = 0;
+        }
+        listen(key, dt, struck);
       }
+      for (const key of struck) {
+        emit.key('press', key, Math.min(1, (key.peak - QUIET) / (SLAM - QUIET)) ** .6, struck.length);
+        key.peak = 0;
+        key.clicked = true;
+      }
+      struck.length = 0;
     },
     clear() {
       for (const key of keys) {
-        key.depth = 0;
+        key.depth = key.last = key.peak = 0;
+        key.held = false;
         key.touching = null;
       }
     },
+    // A finger on one key. It pushes the cap, but is far too light to move the board.
+    press(key, force) {
+      if (key.held) return;
+      key.held = true;
+      key.clicked = true;
+      emit.key('press', key, force, 1);
+    },
+    lift(key) { key.held = false; },
     // Move the visible keys. Returns whether any of them moved.
     show(dt) {
       let moved = false;
+      const risen = [];
       for (const key of keys) {
-        const wanted = Math.min(key.depth, TRAVEL);
+        key.finger = key.held ? Math.min(TRAVEL, key.finger + FINGER_SPEED * dt) : 0;
+        const wanted = Math.min(Math.max(key.depth, key.finger), TRAVEL);
         let next = wanted > key.pressed ? wanted :
           wanted + (key.pressed - wanted) * Math.exp(-dt / RETURN_TIME);
         if (Math.abs(next - wanted) < 1e-6) next = wanted;
         if (next === key.pressed) continue;
         key.pressed = next;
+        key.deepest = Math.max(key.deepest, next);
+        // The stem clicks against the top of its housing on the way back.
+        if (next < .0003) {
+          if (key.clicked && key.deepest > .0008) risen.push(key);
+          key.deepest = 0;
+          if (!key.held) key.clicked = false;
+        }
         key.object.position.copy(key.home).addScaledVector(key.lift, -next);
         moved = true;
       }
+      for (const key of risen) emit.key('release', key, .5, risen.length);
       return moved;
     },
   };

@@ -4,10 +4,13 @@ const TAP_MS = 300;
 const TAP_SLOP = 8;
 const DOUBLE_TAP_SLOP = 28;
 const MAX_RAISE = .35;
+const DRAG_SLOP = 6;
+const TAP_FORCE = .55;
 
 // A gesture acts on whatever it starts on. On an object, one finger or the
 // left button rotates it and two fingers or the right button moves it. On the
-// background, OrbitControls moves the camera. Pinching or scrolling raises and
+// background, OrbitControls moves the camera. Until it moves, a finger on a key
+// just presses that key. Pinching or scrolling raises and
 // lowers a held object, and otherwise zooms.
 export function bindHandling(canvas, orbit, camera, records, physics, { begin, focus }) {
   const ray = new THREE.Raycaster();
@@ -21,6 +24,10 @@ export function bindHandling(canvas, orbit, camera, records, physics, { begin, f
   const owners = new WeakMap();
   for (const record of records) record.mesh.traverse(object => owners.set(object, record));
   let drag = null;
+  // An object that is touched but not yet dragged.
+  let touched = null;
+  const caps = new WeakMap();
+  for (const key of physics.keys) key.object.traverse(object => caps.set(object, key));
 
   function updateRay(x, y) {
     const bounds = canvas.getBoundingClientRect();
@@ -77,6 +84,11 @@ export function bindHandling(canvas, orbit, camera, records, physics, { begin, f
   }
 
   canvas.addEventListener('pointerdown', event => {
+    if (touched && event.pointerId !== touched.id) grab();
+    if (touched) {
+      event.stopImmediatePropagation();
+      return;
+    }
     if (drag) {
       // A second finger joins the object gesture. Ignore any further ones.
       event.stopImmediatePropagation();
@@ -91,30 +103,42 @@ export function bindHandling(canvas, orbit, camera, records, physics, { begin, f
     const hit = pick(event.clientX, event.clientY);
     if (!hit) return;
     const record = owners.get(hit.object);
-    if (!physics.hold(record)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     orbit.enabled = false;
     begin();
+    const key = caps.get(hit.object);
+    const moveButton = event.shiftKey || event.button === 2;
+    touched = { record, moveButton, id: event.pointerId, touch: event.pointerType === 'touch',
+      x: event.clientX, y: event.clientY, key: moveButton ? null : key };
+    if (touched.key) physics.press(key, TAP_FORCE);
+    canvas.setPointerCapture(event.pointerId);
+  }, { capture: true });
 
+  function grab() {
+    const { record, moveButton, touch, id, x, y } = touched;
+    if (!physics.hold(record)) return;
+    if (touched.key) physics.lift(touched.key);
+    touched = null;
     const center = new THREE.Vector3(...record.center);
     const rotation = record.mesh.quaternion.clone();
     drag = {
       record, center, rotation, raise: 0,
-      touch: event.pointerType === 'touch',
-      pointers: new Map([[event.pointerId, { x: event.clientX, y: event.clientY }]]),
+      touch, pointers: new Map([[id, { x, y }]]),
       worldCenter: center.clone().applyQuaternion(rotation).add(record.mesh.position),
-      moveButton: event.shiftKey || event.button === 2,
+      moveButton,
       screenCenter: new THREE.Vector2(), previousOnSphere: new THREE.Vector3(), anchor: new THREE.Vector3(),
     };
     rebase();
-    canvas.setPointerCapture(event.pointerId);
     canvas.classList.add('dragging');
     drag.position = record.mesh.position.clone();
     place();
-  }, { capture: true });
+  }
 
   canvas.addEventListener('pointermove', event => {
+    if (touched?.id === event.pointerId &&
+      Math.hypot(event.clientX - touched.x, event.clientY - touched.y) > DRAG_SLOP) grab();
+    if (touched) return;
     if (!drag) {
       if (event.pointerType === 'mouse' && event.buttons === 0) {
         canvas.classList.toggle('movable', Boolean(pick(event.clientX, event.clientY)));
@@ -152,7 +176,17 @@ export function bindHandling(canvas, orbit, camera, records, physics, { begin, f
     drag.spread = spread;
   });
 
+  function letGo() {
+    if (!touched) return;
+    if (touched.key) physics.lift(touched.key);
+    const { id } = touched;
+    touched = null;
+    orbit.enabled = true;
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
+
   function clear() {
+    letGo();
     if (!drag) return;
     const pointers = [...drag.pointers.keys()];
     drag = null;
@@ -162,6 +196,7 @@ export function bindHandling(canvas, orbit, camera, records, physics, { begin, f
   }
 
   function lift(event) {
+    if (touched?.id === event.pointerId) letGo();
     if (!drag?.pointers.delete(event.pointerId)) return;
     // Fingers never lift at quite the same time. Let go with the first one, so
     // a two-finger flick keeps its speed.
@@ -174,6 +209,7 @@ export function bindHandling(canvas, orbit, camera, records, physics, { begin, f
   canvas.addEventListener('lostpointercapture', lift);
   canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('wheel', event => {
+    if (touched) grab();
     if (!drag) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -198,7 +234,9 @@ export function bindHandling(canvas, orbit, camera, records, physics, { begin, f
       tap = null;
     } else if (tap && end.time - tap.time < TAP_MS + 50 && near(tap, end, DOUBLE_TAP_SLOP)) {
       tap = null;
-      focus(pick(end.x, end.y)?.point ?? null);
+      const hit = pick(end.x, end.y);
+      // Tapping the same key twice is typing, not zooming.
+      if (!hit || !caps.has(hit.object)) focus(hit?.point ?? null);
     } else {
       tap = end;
     }
@@ -206,6 +244,6 @@ export function bindHandling(canvas, orbit, camera, records, physics, { begin, f
 
   return {
     clear,
-    get held() { return Boolean(drag); },
+    get held() { return Boolean(drag || touched); },
   };
 }

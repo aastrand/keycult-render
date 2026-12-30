@@ -6,6 +6,7 @@ import { makePhysics } from './physics.js';
 import { bindHandling } from './handling.js';
 import { lightStudio } from './lighting.js';
 import { keyboardOcclusion } from './occlusion.js';
+import { makeSound } from './sound.js';
 import { reflectMat } from './reflection.js';
 
 const asset = path => globalThis.keycultAssets?.[path] ??
@@ -22,9 +23,14 @@ const SETTLE_MS = 2000;
 const SETTLE_FRAMES = 60;
 const PAN_MIN = new THREE.Vector3(-.45, 0, -.30);
 const PAN_MAX = new THREE.Vector3(.45, .15, .15);
+// An overloaded GPU can drop parts of a frame. Drawing a little later again
+// keeps such a frame from staying on screen.
+const REDRAWS = [150, 700];
+const SCROLLING = new Set(['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown',
+  'Home', 'End', 'Backspace', 'Quote', 'Slash']);
 const HELP = {
-  mouse: 'Dra i en pryl för att vrida den, högerdra för att flytta eller kasta, scrolla samtidigt för att höja · dra i bakgrunden för att rotera vyn · scrolla för att zooma',
-  touch: 'Dra i en pryl för att vrida den, två flyttar eller kastar, nyp höjer och sänker · dra i bakgrunden för att rotera vyn, nyp för att zooma',
+  mouse: 'Skriv eller klicka på tangenterna · dra i en pryl för att vrida den, högerdra för att flytta eller kasta, scrolla samtidigt för att höja · dra i bakgrunden för att rotera vyn · scrolla för att zooma',
+  touch: 'Tryck på tangenterna · dra i en pryl för att vrida den, två flyttar eller kastar, nyp höjer och sänker · dra i bakgrunden för att rotera vyn, nyp för att zooma',
 };
 
 // Some hosts won't serve .glb files to visitors, so the share build carries
@@ -44,6 +50,8 @@ async function start() {
   renderer.toneMappingExposure = 1.32;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // The lighting maps are drawn once at startup and die with the context.
+  ui.studio.addEventListener('webglcontextrestored', () => location.reload());
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0);
   // Decode embedded textures as images. The default loader fetches blob URLs,
@@ -140,7 +148,15 @@ async function start() {
     { mesh: find('Keyboard'), id: 'keyboard', label: 'Tangentbordet', ...metadata.keyboard },
     { mesh: find('Wrist rest'), id: 'rest', label: 'Handledsstödet', ...metadata.rest },
   ];
-  const physics = await makePhysics(records, metadata);
+  const sound = makeSound(asset);
+  const heard = new THREE.Vector3();
+  // Left and right follow the screen, whichever way the board is turned.
+  const panOf = object => THREE.MathUtils.clamp(object.getWorldPosition(heard).project(camera).x * .6, -.8, .8);
+  const physics = await makePhysics(records, metadata, {
+    key: (kind, key, force, crowd) => sound.key(kind, key, force, panOf(key.object), crowd),
+    impact: (kind, force, record) => sound.impact(kind, force, panOf(record.mesh), record.id),
+    slide: (kind, strength, speed) => sound.slide(kind, strength, speed),
+  });
   const view = compareOverhead ? metadata.overhead :
     query.get('compare') === 'rear' ? metadata.rear : metadata.camera;
   const camera = compareOverhead ? new THREE.OrthographicCamera(-1, 1, 1, -1, .018, 18) :
@@ -205,6 +221,7 @@ async function start() {
   }
   orbit.addEventListener('start', () => { flight = null; });
   const heldKeys = new Set();
+  const capOf = new Map(physics.keys.map(key => [key.code, key]));
   const jog = new THREE.Spherical();
   const offset = new THREE.Vector3();
   const handling = bindHandling(ui.studio, orbit, camera, records, physics, {
@@ -225,32 +242,47 @@ async function start() {
   const showHelp = () => { ui.help.textContent = touch.matches ? HELP.touch : HELP.mouse; };
   touch.addEventListener('change', showHelp);
   showHelp();
-  ui.reset.onclick = () => {
+  ui.reset.onclick = event => {
+    if (event.detail) ui.reset.blur();
     handling.clear();
     const now = performance.now();
     physics.beginReset(now);
     flyTo(orbit.position0.clone(), orbit.target0.clone());
   };
 
-  function zoom(amount) {
-    offset.copy(camera.position).sub(orbit.target);
-    offset.setLength(THREE.MathUtils.clamp(offset.length() * Math.exp(amount), orbit.minDistance, orbit.maxDistance));
-    camera.position.copy(orbit.target).add(offset);
-  }
-  const shortcuts = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-']);
   window.addEventListener('keydown', event => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key.toLowerCase() === 'r') ui.reset.click();
-    if (!shortcuts.has(event.key)) return;
-    event.preventDefault();
-    heldKeys.add(event.key);
+    // Shift with the arrows steers the camera. Everything else is typing.
+    if (event.shiftKey && event.key.startsWith('Arrow')) {
+      event.preventDefault();
+      heldKeys.add(event.key);
+      return;
+    }
+    const key = capOf.get(event.code);
+    const onButton = event.target instanceof HTMLButtonElement;
+    if (!key || (onButton && ['Space', 'Enter'].includes(event.code))) return;
+    if (SCROLLING.has(event.code) && !event.ctrlKey && !event.metaKey) event.preventDefault();
+    if (!event.repeat) physics.press(key, .42 + Math.random() * .26);
   });
-  window.addEventListener('keyup', event => heldKeys.delete(event.key));
-  window.addEventListener('blur', () => heldKeys.clear());
+  window.addEventListener('keyup', event => {
+    heldKeys.delete(event.key);
+    if (event.key === 'Shift') heldKeys.clear();
+    if (capOf.has(event.code)) physics.lift(capOf.get(event.code));
+  });
+  window.addEventListener('blur', () => {
+    heldKeys.clear();
+    for (const key of physics.keys) physics.lift(key);
+  });
+  ui.sound.onclick = event => {
+    if (event.detail) ui.sound.blur();
+    sound.enabled = !sound.enabled;
+    ui.sound.textContent = sound.enabled ? 'Ljud på' : 'Ljud av';
+    ui.sound.setAttribute('aria-pressed', sound.enabled);
+  };
 
   let last = performance.now();
   const lastCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
   let cameraChanged = true;
+  let redraws = [];
   const lastPose = records.map(() => [new THREE.Vector3(Infinity, Infinity, Infinity), new THREE.Quaternion()]);
   window.addEventListener('resize', () => { cameraChanged = true; });
   function frame(now) {
@@ -268,8 +300,6 @@ async function start() {
       jog.phi = THREE.MathUtils.clamp(jog.phi + (Number(heldKeys.has('ArrowDown')) -
         Number(heldKeys.has('ArrowUp'))) * dt * 1.45, .012, orbit.maxPolarAngle);
       camera.position.copy(orbit.target).add(offset.setFromSpherical(jog));
-      const amount = Number(heldKeys.has('-')) - Number(heldKeys.has('+') || heldKeys.has('='));
-      if (amount) zoom(dt * amount * 1.7);
     }
     if (!compareOverhead && !handling.held) {
       // Panning stops at the edge of the mat, so the scene can't get lost.
@@ -291,7 +321,10 @@ async function start() {
     }).some(Boolean) || keysMoved;
     settleUntil ??= now + SETTLE_MS;
     const settling = now < settleUntil || settleFrames++ < SETTLE_FRAMES;
-    if (settling || cameraChanged || motion || lastCamera.distanceToSquared(camera.position) > 1e-11) {
+    const again = now > redraws[0];
+    if (again) redraws.shift();
+    if (again || settling || cameraChanged || motion || lastCamera.distanceToSquared(camera.position) > 1e-11) {
+      if (cameraChanged || motion) redraws = REDRAWS.map(delay => now + delay);
       studio.follow(camera);
       scene.updateMatrixWorld();
       occlusion.update();

@@ -32,7 +32,20 @@ const geometry = {
   keyboard: wedge(.1775, 0, -.143, .0015, .027, .048),
 };
 
-export async function makePhysics(records, { matCenterZ, restGap }) {
+const SILENT = { key() {}, impact() {}, slide() {} };
+const IMPACT_SPEED = .09; // m/s
+const LOUDEST_IMPACT = 1.8;
+const IMPACT_PAUSE = .05; // s
+// Bodies that already lean on each other only knock when they really jolt.
+const LEANING = .06; // s
+const LEANING_JOLT = .4; // m/s
+const SLIDE_SPEED = .012; // m/s
+// Friction power, in watts, at which each kind of sliding is at its loudest.
+const SLIDES = { keys: 2.5, cloth: 22, hard: 6 };
+// The aluminum strip along the front of the wrist rest starts here.
+const STRIP = .049;
+
+export async function makePhysics(records, { matCenterZ, restGap }, emit = SILENT) {
   // The pads sink half a millimeter into the cloth.
   geometry.rest = new Float32Array(restProfile(restGap).flatMap(([z, y]) =>
     [-REST_HALF_WIDTH, REST_HALF_WIDTH].flatMap(x => [x, y || -.0005, z])));
@@ -43,9 +56,9 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
   world.numSolverIterations = 8;
   // The default contacts are soft enough for steel to sink millimeters into wood.
   world.integrationParameters.contact_natural_frequency = 300;
-  world.createCollider(RAPIER.ColliderDesc.cuboid(4, .08, 4)
+  const floor = world.createCollider(RAPIER.ColliderDesc.cuboid(4, .08, 4)
     .setTranslation(0, -.0841, 0).setFriction(.55).setRestitution(.50));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(MAT.halfWidth, .002, MAT.halfDepth)
+  const mat = world.createCollider(RAPIER.ColliderDesc.cuboid(MAT.halfWidth, .002, MAT.halfDepth)
     .setTranslation(0, -.002, matCenterZ).setFriction(.62).setRestitution(.50));
 
   for (const record of records) {
@@ -70,8 +83,15 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
     record.homeRotation = mesh.quaternion.clone();
   }
 
+  const slides = Object.fromEntries(Object.keys(SLIDES).map(kind => [kind, { power: 0, load: 0 }]));
+  function slid(kind, load, speed) {
+    if (speed < SLIDE_SPEED) return;
+    slides[kind].power += load * speed;
+    slides[kind].load += load;
+  }
+
   const keys = makeKeys(records.find(record => record.id === 'keyboard'), records.find(record => record.id === 'rest'), {
-    profile: restProfile(restGap), halfWidth: REST_HALF_WIDTH,
+    profile: restProfile(restGap), halfWidth: REST_HALF_WIDTH, emit, slid,
     groundAt: (x, z) => Math.abs(x) < MAT.halfWidth && Math.abs(z - matCenterZ) < MAT.halfDepth ? 0 : MAT.floor,
   });
 
@@ -102,6 +122,82 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
     if (!grips.delete(record)) return;
     // The body keeps the speed the hand gave it, so a flick becomes a throw.
     record.body.setGravityScale(1, true);
+  }
+
+  // What touches what right now, how hard, and how fast it slides.
+  const [keyboard, rest] = ['keyboard', 'rest'].map(id => records.find(record => record.id === id));
+  const pairs = [
+    ...keyboard.colliders.map(collider => [collider, rest.collider, keyboard, rest]),
+    ...records.flatMap(record => [mat, floor].map(ground => [record.collider, ground, record, null])),
+  ];
+  const contacts = [];
+  const relative = new THREE.Vector3();
+  const spin = new THREE.Vector3();
+  const facing = new THREE.Vector3();
+  const turnBack = new THREE.Quaternion();
+  function velocityAt({ body }, at, out) {
+    out.copy(at).sub(body.worldCom());
+    return out.copy(spin.copy(body.angvel()).cross(out)).add(body.linvel());
+  }
+  function touch() {
+    contacts.length = 0;
+    for (const pair of pairs) {
+      const [a, b, record, other] = pair;
+      const since = pair.since ?? 0;
+      pair.since = 0;
+      if (record.body.isSleeping() && (!other || other.body.isSleeping())) continue;
+      world.contactPair(a, b, manifold => {
+        let impulse = 0;
+        for (let i = 0; i < manifold.numContacts(); i++) impulse += manifold.contactImpulse(i);
+        if (!impulse || !manifold.numSolverContacts()) return;
+        point.copy(manifold.solverContactPoint(0));
+        velocityAt(record, point, relative);
+        if (other) relative.sub(velocityAt(other, point, motion));
+        facing.copy(manifold.normal());
+        relative.addScaledVector(facing, -relative.dot(facing));
+        let kind = 'cloth';
+        if (other) {
+          turnBack.copy(other.body.rotation()).invert();
+          kind = point.sub(other.body.translation()).applyQuaternion(turnBack).z > STRIP ? 'metal' : 'wood';
+        }
+        pair.since = since + STEP;
+        contacts.push({ record, other, kind, impulse, leaning: since > LEANING });
+        slid(other ? 'hard' : 'cloth', impulse / STEP, relative.length());
+      });
+    }
+  }
+
+  // A sudden change of speed during a step means the body hit something.
+  function feel(record) {
+    record.pause = Math.max(0, (record.pause ?? 0) - STEP);
+    record.jolt = 0;
+    if (record.body.isSleeping()) return;
+    motion.copy(record.body.linvel()).sub(record.before);
+    if (!grips.has(record)) motion.y += 9.81 * STEP;
+    record.jolt = motion.length();
+  }
+
+  function listen(record) {
+    if (record.jolt < IMPACT_SPEED || record.pause) return;
+    let hit = null;
+    for (const contact of contacts) {
+      if ((contact.record === record || contact.other === record) && contact.impulse > (hit?.impulse ?? 0)) hit = contact;
+    }
+    if (!hit) return;
+    // Both bodies feel the same knock, the light one most, but it is one sound.
+    const jolt = Math.max(hit.record.jolt, hit.other?.jolt ?? 0);
+    if (hit.leaning && jolt < LEANING_JOLT) return;
+    hit.record.pause = IMPACT_PAUSE;
+    if (hit.other) hit.other.pause = IMPACT_PAUSE;
+    emit.impact(hit.kind, Math.min(1, jolt / LOUDEST_IMPACT), record);
+  }
+
+  function hearSlides(time) {
+    for (const [kind, slide] of Object.entries(slides)) {
+      const power = time ? slide.power * STEP / time : 0;
+      emit.slide(kind, Math.min(1, Math.sqrt(power / SLIDES[kind])), slide.load ? slide.power / slide.load : 0);
+      slide.power = slide.load = 0;
+    }
   }
 
   function pull(current, wanted, limit) {
@@ -136,6 +232,8 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
 
   return {
     keys: keys.keys,
+    press: keys.press,
+    lift: keys.lift,
     hold(record) {
       if (reset || grips.size) return false;
       record.quiet = 0;
@@ -158,6 +256,7 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
     beginReset(now) {
       grips.clear();
       keys.clear();
+      hearSlides(0);
       reset = {
         started: now,
         starts: records.map(record => {
@@ -190,12 +289,19 @@ export async function makePhysics(records, { matCenterZ, restGap }) {
       }
       accumulator += Math.min(dt, .05);
       for (const record of records) if (!grips.has(record)) absorb(record, dt);
+      let stepped = 0;
       while (accumulator >= STEP) {
         driveGrips();
         keys.step(STEP);
+        for (const record of records) (record.before ??= new THREE.Vector3()).copy(record.body.linvel());
         world.step();
+        touch();
+        records.forEach(feel);
+        records.forEach(listen);
+        stepped += STEP;
         accumulator -= STEP;
       }
+      if (stepped) hearSlides(stepped);
       for (const { body, mesh } of records) {
         if (body.isKinematic()) continue;
         mesh.position.copy(body.translation());
