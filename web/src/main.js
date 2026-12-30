@@ -299,7 +299,7 @@ async function start() {
   if (!comparison) {
     configureVariants({
       panel: ui.configuration, summary: ui['build-summary'], status: ui['configuration-status'],
-      model, records, mat, steel, scene, occlusion, reflection,
+      model, records, mat, steel, scene, occlusion, reflection, sound,
       textureLoader: new THREE.TextureLoader(), loadKit: name => loadModel(models, `caps-${name}`),
       asset, redraw: () => { cameraChanged = true; }, registerKeyChildren: handling.registerKeyChildren,
     });

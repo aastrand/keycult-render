@@ -68,9 +68,10 @@ Sound starts on the first interaction and can be muted. Phones and tablets start
 muted. Tapping the speaker enables audio, including on an iPhone in silent mode
 with iOS 16.4 or newer. Add `?soundinfo` to see audio diagnostics.
 
-- The keyboard uses Gateron Ink Black recordings from kbsim as an approximation
-  of Oil Kings, with a bass boost and slight variation per key. A soft press
-  sounds darker, a hard press brighter. Slow presses remain silent.
+- The **Switch** selector offers ten MX-style switch sound packs from kbsim.
+  Gateron Black Inks are the default, with a bass boost as an approximation of
+  Oil Kings. Other packs use their recorded tone. A soft press sounds darker,
+  a hard press brighter. Slow presses remain silent.
 - Impacts follow the point of contact and selected finish. The polycarbonate
   rest has a short plastic tap and softer scrape. The anodized aluminium
   baseplate has a short clack, while stainless steel can ring.

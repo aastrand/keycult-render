@@ -1,4 +1,5 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { sep } from 'node:path';
 
 const index = await readFile('dist/index.html', 'utf8');
 let html = index;
@@ -8,13 +9,14 @@ if (!script || !style) throw new Error('Missing built JavaScript or stylesheet.'
 
 const assets = [];
 const kits = (await readdir('dist')).filter(file => /^caps-.*\.glb$/.test(file));
-const sounds = (await readdir('dist/sounds')).filter(file => file.endsWith('.wav'));
+const sounds = (await readdir('dist/sounds', { recursive: true }))
+  .filter(file => /\.(wav|mp3)$/.test(file)).map(file => file.split(sep).join('/'));
 const mats = (await readdir('dist/mats')).filter(file => file.endsWith('.jpg'));
 for (const [file, type] of [
   ['noire.glb', 'model/gltf-binary'], ['weave.png', 'image/png'], ['scene.json', 'application/json'],
   ...kits.map(file => [file, 'model/gltf-binary']),
   ...mats.map(file => [`mats/${file}`, 'image/jpeg']),
-  ...sounds.map(file => [`sounds/${file}`, 'audio/wav']),
+  ...sounds.map(file => [`sounds/${file}`, file.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav']),
 ]) {
   const data = await readFile(`dist/${file}`);
   assets.push(`<script type="application/octet-stream" data-asset="${file}" data-type="${type}">${data.toString('base64')}</script>`);

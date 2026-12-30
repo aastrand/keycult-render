@@ -1,5 +1,7 @@
-press-*.wav and release-*.wav (converted to WAV)
-Gateron Ink Black recordings from https://github.com/tplai/kbsim
+press-*.wav and release-*.wav are Gateron Black Ink recordings converted to WAV.
+switches/*/*.mp3 contains nine additional MX-style switch packs from kbsim.
+The MP3 contents are unchanged, with names adapted to the studio.
+https://github.com/tplai/kbsim/tree/ba103f3b0afa9dab80447aa2e7e2ed80b6bd80e4/src/assets/audio
 
 Copyright (c) Thomas Lai
 

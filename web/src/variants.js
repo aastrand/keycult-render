@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SWITCH_PRESETS } from './sound.js';
 
 const aluminum = {
   black: ['Ano Black', '#18191b'], gold: ['Ano Dark Gold', '#584227'],
@@ -15,6 +16,7 @@ const bare = {
 const feetColours = { black: 'Black', grey: 'Grey', white: 'White' };
 
 const options = {
+  switch: SWITCH_PRESETS,
   kit: { noire: 'GMK Noire', foundation: 'GMK Foundation', dualshot2: 'GMK Dualshot 2',
     botanical: 'GMK Botanical 2', striker: 'GMK Striker 2',
     oblivion: 'GMK Oblivion v3.1 Git Base', '80082': 'GMK 8008 2 Standard',
@@ -156,7 +158,7 @@ function keyedMeshes(scene) {
   return result;
 }
 
-export function configureVariants({ panel, summary, status, model, records, mat, steel, scene, occlusion,
+export function configureVariants({ panel, summary, status, model, records, mat, steel, scene, occlusion, sound,
   reflection, textureLoader, loadKit, asset, redraw, registerKeyChildren }) {
   const values = {};
   const fields = {};
@@ -298,9 +300,9 @@ export function configureVariants({ panel, summary, status, model, records, mat,
     const [roughness, metalness] = caseFinishes[shade] ?? [.36, .86];
     caseMaterial.roughness = roughness;
     caseMaterial.metalness = metalness;
+    occlusion.setDeckFinish(caseMaterial.color, metalness);
     fields.pattern.disabled = !anodized(values.bottom);
     pattern.value = fields.pattern.disabled ? 0 : patterns[values.pattern];
-    occlusion.setDeckFinish(caseMaterial.color, metalness);
     for (const mesh of bottomMeshes) {
       if (values.bottom === 'steel') {
         mesh.material = originals.get(mesh);
@@ -331,12 +333,13 @@ export function configureVariants({ panel, summary, status, model, records, mat,
     select.addEventListener('change', async () => {
       const target = select.value;
       status.textContent = '';
-      if (key === 'kit' || key === 'mat') {
+      if (key === 'kit' || key === 'mat' || key === 'switch') {
         select.disabled = true;
         status.textContent = 'Loading…';
         try {
           if (key === 'kit') applyCaps(target === 'noire' ? originalCaps : await getKit(target));
-          else await applyMat(target);
+          else if (key === 'mat') await applyMat(target);
+          else await sound.selectSwitch(target);
         } catch (error) {
           console.error(error);
           status.textContent = 'Could not load this option.';
@@ -348,7 +351,7 @@ export function configureVariants({ panel, summary, status, model, records, mat,
         }
       }
       values[key] = target;
-      if (key !== 'mat' && key !== 'kit') applyFinish();
+      if (key !== 'mat' && key !== 'kit' && key !== 'switch') applyFinish();
       summary.textContent = `${options.kit[values.kit]} · ${values.mat === 'disintegration' ? 'Disintegration' : options.mat[values.mat]}`;
       redraw();
     });

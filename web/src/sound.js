@@ -1,9 +1,14 @@
-// Recorded knocks for wood and metal, grainy noise for scraping, and recorded
-// switches. The switches are Gateron Ink Black, the closest free recordings to
-// an Oil King. A normal key press only gets a little more low end: layering or
-// pitching them down quickly turns the keyboard into a plank.
+// Recorded switches and knocks, with synthesized noise for sliding. The
+// default Black Inks get a low-end lift to approximate Oil Kings.
 const PRESSES = ['space', 'enter', 'backspace', 'generic-r0', 'generic-r1', 'generic-r2', 'generic-r3', 'generic-r4'];
 const RELEASES = ['space', 'enter', 'backspace', 'generic'];
+const DEFAULT_SWITCH = 'blackink';
+export const SWITCH_PRESETS = {
+  blackink: 'Gateron Black Inks', redink: 'Gateron Red Inks', cream: 'NovelKeys Creams',
+  holypanda: 'Holy Pandas', alpaca: 'Alpacas', turquoise: 'Turquoise Tealios',
+  mxblack: 'Cherry MX Blacks', mxbrown: 'Cherry MX Browns', mxblue: 'Cherry MX Blues',
+  boxnavy: 'Kailh Box Navies',
+};
 const MAX_VOICES = 72;
 const SWITCH_LEVEL = .85;
 const HEADROOM = 6;
@@ -50,8 +55,8 @@ function polycarbonateTap(context) {
 
 const KNOCKS = { wood: ['wood-1', 'wood-2', 'wood-3'], metal: ['metal-1', 'metal-2', 'metal-3'],
   steel: ['steel-1', 'steel-2'], ring: ['ring-1', 'ring-2'] };
-const FILES = [...PRESSES.map(name => `press-${name}`), ...RELEASES.map(name => `release-${name}`),
-  ...Object.values(KNOCKS).flat()];
+const KEY_FILES = [...PRESSES.map(name => `press-${name}`), ...RELEASES.map(name => `release-${name}`)];
+const FILES = [...KEY_FILES, ...Object.values(KNOCKS).flat()];
 
 // One file that fails to load or decode only silences that one sound.
 const failures = [];
@@ -68,12 +73,22 @@ async function gather(names, read) {
   return Object.fromEntries(entries.filter(Boolean));
 }
 
+async function fetchClip(asset, path) {
+  const response = await fetch(asset(path));
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+  return response.arrayBuffer();
+}
+
 export function fetchSamples(asset) {
-  return gather(FILES, async name => {
-    const response = await fetch(asset(`sounds/${name}.wav`));
-    if (!response.ok) throw new Error(`svar ${response.status}`);
-    return response.arrayBuffer();
-  });
+  return gather(FILES, name => fetchClip(asset, `sounds/${name}.wav`));
+}
+
+async function fetchSwitch(asset, preset) {
+  // The MX Blue bank uses generic recordings for the stabilised keys too.
+  const names = preset === 'mxblue' ? KEY_FILES.filter(name => name.includes('generic')) : KEY_FILES;
+  const entries = await Promise.all(names.map(async name =>
+    [name, await fetchClip(asset, `sounds/switches/${preset}/${name}.mp3`)]));
+  return Object.fromEntries(entries);
 }
 
 // Scraping: noise broken into irregular grains. Played faster, the grains come
@@ -216,19 +231,19 @@ export function makeVoices(context, samples, destination = context.destination) 
     output,
     // `force` runs from 0, a feather touch, to 1, a hard slam. `crowd` is how
     // many keys went at once.
-    key(kind, key, force, pan = 0, crowd = 1) {
+    key(kind, key, force, pan = 0, crowd = 1, recordings = samples) {
       const sound = key.sound ??= character(key);
       const wobble = 1 + (Math.random() - .5) * .016;
       // Soft presses land spread out like rain, hard ones all together.
       const when = context.currentTime + (crowd > 1 ? Math.random() * (.004 + .05 * (1 - force) ** 2) : 0);
       const share = 1 / Math.sqrt(Math.max(1, crowd / 5));
       const pressed = kind === 'press';
-      const sample = samples[kind][pressed ? sound.press : sound.release];
+      const sample = recordings[kind][pressed ? sound.press : sound.release];
       if (!sample) return;
       // Around .5 is normal typing and leaves the recording alone. Softer gets
       // darker and lower, harder a little higher.
       play(sample.buffer, {
-        when, start: sample.start, pan, into: switches,
+        when, start: sample.start, pan, into: recordings === samples ? switches : boost,
         level: SWITCH_LEVEL * sound.level * share * (pressed ? .12 + 1.76 * force ** 1.2 : .5 + force),
         rate: sound.rate * wobble * (pressed ? .95 + .10 * force : 1),
         brightness: pressed && force < .4 ? 2600 + 34000 * force : 20000,
@@ -293,12 +308,37 @@ export function makeSound(asset, enabled = true) {
   let voices = null;
   let context = null;
   let samples = null;
+  let selected = DEFAULT_SWITCH;
+  const downloads = new Map();
+  const banks = new Map();
   let first = null;
   let attempts = 0;
   let asked = 0;
   // Files arrive with the page, so only decoding waits for the first tap.
   const files = fetchSamples(asset);
   const ready = () => enabled && voices && context.state === 'running';
+  const keysReady = () => ready() && (selected === DEFAULT_SWITCH || banks.has(selected));
+
+  function download(preset) {
+    if (!downloads.has(preset)) downloads.set(preset, fetchSwitch(asset, preset).catch(error => {
+      downloads.delete(preset);
+      throw error;
+    }));
+    return downloads.get(preset);
+  }
+
+  async function decodeBank(opened, preset) {
+    if (banks.has(preset)) return;
+    const data = await download(preset);
+    const bank = await decodeSamples(opened, data);
+    if (bank.count !== Object.keys(data).length) throw new Error(`Could not decode ${SWITCH_PRESETS[preset]}.`);
+    banks.set(preset, bank);
+  }
+
+  function playKey(args) {
+    const bank = selected === DEFAULT_SWITCH ? samples : banks.get(selected);
+    if (bank) voices.key(args[0], args[1], args[2], args[3], args[4], bank);
+  }
 
   function open() {
     const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
@@ -311,8 +351,8 @@ export function makeSound(asset, enabled = true) {
     context = opened;
     const replay = () => {
       // The tap that started the audio should be heard too.
-      if (!first || !ready()) return;
-      if (performance.now() - first.time < 600) voices.key(...first.args);
+      if (!first || !keysReady()) return;
+      if (performance.now() - first.time < 600) playKey(first.args);
       first = null;
     };
     opened.onstatechange = replay;
@@ -320,6 +360,8 @@ export function makeSound(asset, enabled = true) {
       samples ??= await decodeSamples(opened, await files);
       if (context !== opened) return;
       voices = makeVoices(opened, samples);
+      if (selected !== DEFAULT_SWITCH) await decodeBank(opened, selected);
+      if (context !== opened) return;
       replay();
     })().catch(error => failures.push(String(error)));
   }
@@ -341,6 +383,13 @@ export function makeSound(asset, enabled = true) {
     else if (enabled) context.resume().catch(() => {});
   });
   return {
+    async selectSwitch(preset) {
+      if (preset !== DEFAULT_SWITCH) {
+        await download(preset);
+        if (context) await decodeBank(context, preset);
+      }
+      selected = preset;
+    },
     get enabled() { return enabled; },
     set enabled(value) {
       enabled = value;
@@ -356,11 +405,12 @@ export function makeSound(asset, enabled = true) {
       return ['Sound is on', `engine: ${context?.state ?? 'not started'}`,
         `clock ${context?.currentTime.toFixed(1) ?? '–'} s`, `${context?.sampleRate ?? '–'} Hz`,
         `files ${samples?.count ?? 0}/${FILES.length}`, `attempts ${attempts}`, `played ${played}`,
+        SWITCH_PRESETS[selected],
         `audio mode ${navigator.audioSession?.type ?? 'unavailable'}`,
         ...failures.slice(0, 3)].join(' · ');
     },
     key(...args) {
-      if (ready()) voices.key(...args);
+      if (keysReady()) playKey(args);
       else if (enabled && args[0] === 'press') first = { time: performance.now(), args };
     },
     impact(...args) { if (ready()) voices.impact(...args); },
