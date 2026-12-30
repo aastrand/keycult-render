@@ -36,7 +36,8 @@ roterar vyn. **Återställ** ställer tillbaka allt.
 ## Ljud
 
 Ljudet startar vid första trycket och går att stänga av (`src/sound.js`).
-På mobil och surfplatta är det avstängt tills man trycker på högtalaren. Är det tyst
+På mobil och surfplatta är det avstängt tills man trycker på högtalaren.
+Då hörs det även när en iPhone står på ljudlöst (iOS 16.4 och senare). Är det tyst
 på en enhet visar `?ljudinfo` i adressen vad ljudmotorn gör.
 
 - Tangenterna använder inspelningar av Gateron Ink Black från kbsim, de

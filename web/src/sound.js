@@ -305,6 +305,8 @@ export function makeSound(asset, enabled = true) {
     set enabled(value) {
       enabled = value;
       asked = performance.now();
+      // Tapping the speaker asks for sound, so play even if an iPhone is on silent.
+      if (navigator.audioSession) navigator.audioSession.type = value ? 'playback' : 'auto';
       if (value) wake();
       else context?.suspend();
     },
@@ -314,6 +316,7 @@ export function makeSound(asset, enabled = true) {
       return ['Ljudet är på', `motor: ${context?.state ?? 'inte startad'}`,
         `klocka ${context?.currentTime.toFixed(1) ?? '–'} s`, `${context?.sampleRate ?? '–'} Hz`,
         `filer ${samples?.count ?? 0}/${FILES.length}`, `försök ${attempts}`, `spelade ${played}`,
+        `ljudläge ${navigator.audioSession?.type ?? 'saknas'}`,
         ...failures.slice(0, 3)].join(' · ');
     },
     key(...args) {
