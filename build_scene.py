@@ -26,7 +26,8 @@ REST_DEPTH = 68.5
 REST_REAR = 20.0
 REST_ANGLE = 8.0
 BAR_DEPTH = 23.0
-GAP = 2.0
+GAP = .15  # The rest sits against the keyboard. A hairline keeps the meshes apart.
+REST_TOP_REAR_INSET = 3.63
 WALNUT_PATCH = (364.0, 91.0)
 WALNUT_PIXELS = (1024, 4096)
 WALNUT_DARK = (.292, .160, .065)
@@ -457,11 +458,11 @@ def rear_reveal(name, half_width, lower, seam, radius, front_y, back_y):
 def wrist_shell(mat_bar, mat_wood, y0, y1, seam):
     half = REST_WIDTH/2
     slope = math.tan(math.radians(REST_ANGLE))
-    top_rear_y = y1-2.65
+    top_rear_y = y1-REST_TOP_REAR_INSET
     rings = []
     seam_positions = []
     # The front plane leans back with the wedge. The narrow, flat chamfer
-    # follows the black bar over its full width and rolls around its corners.
+    # follows the whole top edge, including the walnut at the rear and sides.
     # The bar projects farther rearward above the stepped join.
     for side, front, rear, radius, absolute_z, top_drop, seam_depth in [
         (.72, .78, .78, 2.24, 0.0, None, 15.55),
@@ -470,9 +471,9 @@ def wrist_shell(mat_bar, mat_wood, y0, y1, seam):
         (.09, 1.14, 1.15, 3.00, 9.02, None, 15.55),
         (.10, 1.29, 1.30, 2.98, 10.18, None, 23.42),
         (.12, 1.35, 2.54, 2.88, None, .94, 23.35),
-        (.18, 1.42, 2.57, 2.82, None, .78, 23.28),
-        (.70, 2.23, 2.62, 2.36, None, .08, 23.04),
-        (.80, 2.35, 2.65, 2.26, None, 0, 23.00),
+        (.20, 1.42, 2.65, 2.82, None, .82, 23.28),
+        (.95, 2.23, 3.52, 2.36, None, .08, 23.04),
+        (1.05, 2.35, REST_TOP_REAR_INSET, 2.26, None, 0, 23.00),
     ]:
         ring = []
         seam_y = seam + seam_depth - BAR_DEPTH
@@ -1347,7 +1348,7 @@ rest_slope = math.tan(math.radians(REST_ANGLE))
 for vertex in mark.data.vertices:
     x, y, z = (axis*1000 for axis in vertex.co)
     y = mark_y-.413*y
-    surface_z = REST_REAR-(rest_y1-2.65-y)*rest_slope
+    surface_z = REST_REAR-(rest_y1-REST_TOP_REAR_INSET-y)*rest_slope
     vertex.co = metres((mark_x-.35*x, y, surface_z+.4*z))
 mark.data.update()
 subtract(body, mark)
@@ -1606,44 +1607,45 @@ else:
     project = foundation_prefix.rstrip('_') + '.blend'
     views = [(cam, name.replace('Keycult_No2_TKL_', foundation_prefix, 1), height)
              for cam, name, height in foundation_views]
-if not comparison_only:
-    bpy.ops.wm.save_as_mainfile(filepath=str(OUT / project))
+if __name__ == '__main__':
+    if not comparison_only:
+        bpy.ops.wm.save_as_mainfile(filepath=str(OUT / project))
 
-for cam, name, height in views:
-    scene.camera = cam
-    profile_light.hide_render = cam != corner
-    side_light.hide_render = cam != side
-    rear_light.hide_render = cam not in (rear, corner)
-    front_light.hide_render = cam != front_edge
-    profile_rim.hide_render = cam not in (case_profile, front_face)
-    for part in rest_parts:
-        part.hide_render = cam in (case_profile, front_face)
-    scene.render.resolution_y = height
-    scene.render.filepath = str(OUT / name)
-    bpy.ops.render.render(write_still=True)
+    for cam, name, height in views:
+        scene.camera = cam
+        profile_light.hide_render = cam != corner
+        side_light.hide_render = cam != side
+        rear_light.hide_render = cam not in (rear, corner)
+        front_light.hide_render = cam != front_edge
+        profile_rim.hide_render = cam not in (case_profile, front_face)
+        for part in rest_parts:
+            part.hide_render = cam in (case_profile, front_face)
+        scene.render.resolution_y = height
+        scene.render.filepath = str(OUT / name)
+        bpy.ops.render.render(write_still=True)
 
-if not comparison_only and keycap_kit in ('foundation', 'noire'):
-    # Stand the board on its long front edge so the baseplate reflects the studio.
-    keyboard_contact.rotation_euler.x = math.pi / 2
-    keyboard_contact.location = metres((0, 64, 0))
-    bpy.context.view_layer.update()
-    footprint_z = min((obj.matrix_world @ Vector(vertex)).z
-                      for obj in keyboard_contact.children_recursive if obj.type == 'MESH'
-                      for vertex in obj.bound_box)
-    keyboard_contact.location.z = -.0005 - footprint_z
-    for part in rest_parts:
-        part.hide_render = True
-    front_light.hide_render = True
-    profile_rim.hide_render = True
-    profile_light.hide_render = True
-    rear_light.hide_render = True
-    under_plate.hide_render = False
-    side_light.hide_render = True
-    for light in scene.objects:
-        if light.type == 'LIGHT':
-            light.visible_glossy = False
-    scene.camera = underside
-    scene.render.resolution_y = 870
-    prefix = noire_prefix if keycap_kit == 'noire' else foundation_prefix
-    scene.render.filepath = str(OUT / (prefix + 'Undersida.png'))
-    bpy.ops.render.render(write_still=True)
+    if not comparison_only and keycap_kit in ('foundation', 'noire'):
+        # Stand the board on its long front edge so the baseplate reflects the studio.
+        keyboard_contact.rotation_euler.x = math.pi / 2
+        keyboard_contact.location = metres((0, 64, 0))
+        bpy.context.view_layer.update()
+        footprint_z = min((obj.matrix_world @ Vector(vertex)).z
+                          for obj in keyboard_contact.children_recursive if obj.type == 'MESH'
+                          for vertex in obj.bound_box)
+        keyboard_contact.location.z = -.0005 - footprint_z
+        for part in rest_parts:
+            part.hide_render = True
+        front_light.hide_render = True
+        profile_rim.hide_render = True
+        profile_light.hide_render = True
+        rear_light.hide_render = True
+        under_plate.hide_render = False
+        side_light.hide_render = True
+        for light in scene.objects:
+            if light.type == 'LIGHT':
+                light.visible_glossy = False
+        scene.camera = underside
+        scene.render.resolution_y = 870
+        prefix = noire_prefix if keycap_kit == 'noire' else foundation_prefix
+        scene.render.filepath = str(OUT / (prefix + 'Undersida.png'))
+        bpy.ops.render.render(write_still=True)

@@ -1,0 +1,30 @@
+:root {
+  font: 14px/1.5 system-ui, sans-serif;
+  color: #eeeae2;
+  background: #090909;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
+main { position: relative; height: 100dvh; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+canvas.dragging { cursor: grabbing; }
+canvas.movable:not(.dragging) { cursor: grab; }
+header { position: absolute; inset: 20px auto auto 24px; margin: env(safe-area-inset-top) 0 0 env(safe-area-inset-left); pointer-events: none; text-shadow: 0 1px 5px #000; }
+h1 { margin: 0; font-size: clamp(17px, 2.2vw, 23px); font-weight: 580; letter-spacing: -.025em; }
+header p { margin: 2px 0 0; color: #b7b0a7; }
+header span { margin: 0 4px; }
+#status { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+#controls { position: absolute; bottom: max(10px, env(safe-area-inset-bottom)); width: 100%; text-align: center; pointer-events: none; }
+.toolbar { display: inline-flex; gap: 4px; padding: 5px; background: #111412e8; border: 1px solid #494742; border-radius: 9px; pointer-events: auto; }
+button { font: inherit; border: 0; border-radius: 5px; padding: 8px 11px; color: inherit; background: none; cursor: pointer; }
+@media (hover: hover) { button:hover:not(:disabled) { background: #36332e; } }
+[hidden] { display: none !important; }
+@media (pointer: coarse) { button { min-height: 44px; padding: 8px 14px; } }
+button:disabled { opacity: .46; cursor: default; }
+#help { margin: 5px 12px 0; text-wrap: balance; color: #c4bcb0; text-shadow: 0 1px 4px #000; }
+html.comparison header, html.comparison #controls { display: none; }
+@media (max-width: 430px) {
+  header { inset: 12px auto auto 14px; }
+  #help { font-size: 12px; }
+}

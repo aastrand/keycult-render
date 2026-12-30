@@ -1,0 +1,312 @@
+import './studio.css';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { makePhysics } from './physics.js';
+import { bindHandling } from './handling.js';
+import { lightStudio } from './lighting.js';
+import { reflectMat } from './reflection.js';
+
+const asset = path => globalThis.keycultAssets?.[path] ??
+  new URL(path, new URL(import.meta.env.BASE_URL, window.location.href)).href;
+const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
+const query = new URLSearchParams(location.search);
+const comparison = query.has('compare');
+const compareOverhead = query.get('compare') === 'top';
+document.documentElement.classList.toggle('comparison', comparison);
+
+const PORTRAIT_FOV = 36;
+const PORTRAIT_FILL = .84;
+const SETTLE_MS = 2000;
+const SETTLE_FRAMES = 60;
+const PAN_MIN = new THREE.Vector3(-.45, 0, -.30);
+const PAN_MAX = new THREE.Vector3(.45, .15, .15);
+const HELP = {
+  mouse: 'Dra i en pryl för att vrida den, högerdra för att flytta eller kasta, scrolla samtidigt för att höja · dra i bakgrunden för att rotera vyn · scrolla för att zooma',
+  touch: 'Dra i en pryl för att vrida den, två flyttar eller kastar, nyp höjer och sänker · dra i bakgrunden för att rotera vyn, nyp för att zooma',
+};
+
+// Some hosts won't serve .glb files to visitors, so the share build carries
+// the same model as Base64 in a JSON file. See scripts/share.py.
+async function loadModel(loader) {
+  if (!import.meta.env.VITE_MODEL_JSON) return loader.loadAsync(asset('noire.glb'));
+  const response = await fetch(asset('model.json'));
+  if (!response.ok) throw new Error('Modellen kunde inte läsas.');
+  const { glb } = await response.json();
+  return loader.parseAsync(Uint8Array.from(atob(glb), c => c.charCodeAt(0)).buffer, '');
+}
+
+async function start() {
+  const renderer = new THREE.WebGLRenderer({ canvas: ui.studio, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.32;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0);
+  // Decode embedded textures as images. The default loader fetches blob URLs,
+  // which hosts with a strict content security policy block.
+  const models = new GLTFLoader().register(parser => {
+    parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+    return { name: 'image-textures' };
+  });
+  const [metadata, { scene: model }, normal] = await Promise.all([
+    fetch(asset('scene.json')).then(response => {
+      if (!response.ok) throw new Error('Scendata kunde inte läsas.');
+      return response.json();
+    }),
+    loadModel(models),
+    new THREE.TextureLoader().loadAsync(asset('weave.png')),
+  ]);
+  scene.add(model);
+  const studio = lightStudio(scene, renderer, metadata.matCenterZ);
+
+  function find(name) {
+    let found;
+    model.traverse(object => {
+      if (object.userData.name === name || object.name === name) found = object;
+    });
+    if (!found) throw new Error(`Saknar objektet ${name} i Blender-exporten.`);
+    return found;
+  }
+
+  normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
+  normal.repeat.set(900 / .38, 400 / .38);
+  normal.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  let steel;
+  let mat;
+  const tunedMaterials = new Set();
+  model.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    if (mesh.name.includes('stitching')) mesh.castShadow = false;
+    for (const material of [mesh.material].flat()) {
+      if (tunedMaterials.has(material)) continue;
+      tunedMaterials.add(material);
+      if (material.map) material.map.anisotropy = normal.anisotropy;
+      if (material.name.includes('Disintegration printed textile')) {
+        mat = mesh;
+        material.normalMap = normal;
+        material.normalScale.set(.66, .66);
+        material.sheen = .10;
+        material.sheenColor.setRGB(.24, .24, .24);
+        material.color.multiplyScalar(.98);
+        material.onBeforeCompile = shader => {
+          shader.uniforms.rearView = studio.rearView;
+          shader.fragmentShader = 'uniform float rearView;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+            #include <map_fragment>
+            diffuseColor.rgb += (0.0065 + 0.011 * rearView) * (1.0 - diffuseColor.rgb);
+          `).replace('#include <opaque_fragment>', `
+            outgoingLight *= 1.0 + 0.38 * rearView;
+            #include <opaque_fragment>
+          `);
+        };
+        material.needsUpdate = true;
+      } else if (material.name.includes('CR-style black ABS')) {
+        material.color.multiplyScalar(1.74);
+        material.envMap = scene.environment;
+        material.envMapIntensity = 1.05;
+      } else if (material.name.includes('satin black anodized')) {
+        // Bead-blasted anodizing scatters more than the renderer's area lights imply.
+        material.color.multiplyScalar(1.9);
+        material.roughness = .64;
+        material.envMap = scene.environment;
+        material.envMapIntensity = .92;
+      } else if (material.name.includes('muted warm legends')) {
+        material.color.multiplyScalar(1.22);
+        material.emissive.copy(material.color);
+        material.emissiveIntensity = .042;
+      } else if (material.name.includes('Walnut |')) {
+        material.color.setRGB(1.13, 1.22, 1.40);
+      } else if (material.name.includes('mirror-polished stainless steel')) {
+        steel = material;
+      }
+    }
+  });
+  if (!steel || !mat) throw new Error('Stålet eller mattan saknas i Blender-exporten.');
+  const reflection = reflectMat(steel, mat.material.map, mat, studio, metadata, find('Wrist rest'));
+
+  const records = [
+    { mesh: find('Keyboard'), id: 'keyboard', label: 'Tangentbordet', ...metadata.keyboard },
+    { mesh: find('Wrist rest'), id: 'rest', label: 'Handledsstödet', ...metadata.rest },
+  ];
+  const physics = await makePhysics(records, metadata);
+  const view = compareOverhead ? metadata.overhead :
+    query.get('compare') === 'rear' ? metadata.rear : metadata.camera;
+  const camera = compareOverhead ? new THREE.OrthographicCamera(-1, 1, 1, -1, .018, 18) :
+    new THREE.PerspectiveCamera(view.fov, 1, .018, 18);
+  camera.position.fromArray(view.position);
+  const orbit = new OrbitControls(camera, ui.studio);
+  orbit.target.fromArray(view.target);
+  orbit.enableDamping = true;
+  orbit.zoomToCursor = false;
+  orbit.minDistance = .18;
+  orbit.maxDistance = 1.8;
+  orbit.maxPolarAngle = Math.PI / 2 - .025;
+  if (!comparison) camera.position.lerp(orbit.target, -.09);
+  let dolly = 1;
+  frameScreen();
+  orbit.update();
+  orbit.saveState();
+  if (compareOverhead) {
+    camera.position.fromArray(view.position);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(...view.target);
+  }
+
+  // Narrow screens need a wider horizontal view. Widen the lens a little, then
+  // step back, so a portrait phone doesn't get wide-angle distortion.
+  function frameScreen() {
+    if (compareOverhead) return;
+    const aspect = ui.studio.clientWidth / ui.studio.clientHeight;
+    const vertical = Math.tan(THREE.MathUtils.degToRad(view.fov / 2));
+    const needed = vertical * Math.max(1, view.aspect / aspect);
+    const lens = comparison ? needed : Math.min(needed, Math.tan(THREE.MathUtils.degToRad(PORTRAIT_FOV / 2)));
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(lens));
+    const next = Math.max(1, needed / lens * PORTRAIT_FILL);
+    orbit.maxDistance = 1.8 * next;
+    const ratio = next / dolly;
+    dolly = next;
+    camera.position.sub(orbit.target).multiplyScalar(ratio).add(orbit.target);
+    orbit.position0.sub(orbit.target0).multiplyScalar(ratio).add(orbit.target0);
+  }
+
+  function resize() {
+    const { clientWidth: width, clientHeight: height } = ui.studio;
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    if (compareOverhead) {
+      camera.left = -view.width / 2;
+      camera.right = -camera.left;
+      camera.top = camera.right / camera.aspect;
+      camera.bottom = -camera.top;
+    } else {
+      frameScreen();
+    }
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  let flight = null;
+  function flyTo(position, target) {
+    flight = { now: performance.now(), from: camera.position.clone(), fromTarget: orbit.target.clone(), position, target };
+  }
+  orbit.addEventListener('start', () => { flight = null; });
+  const heldKeys = new Set();
+  const jog = new THREE.Spherical();
+  const offset = new THREE.Vector3();
+  const handling = bindHandling(ui.studio, orbit, camera, records, physics, {
+    begin: () => { flight = null; },
+    // Double tap an object to look closer at that spot, or empty space to go home.
+    focus: spot => {
+      if (!spot) {
+        flyTo(orbit.position0.clone(), orbit.target0.clone());
+        return;
+      }
+      offset.copy(camera.position).sub(orbit.target);
+      offset.setLength(Math.max(orbit.minDistance, Math.min(offset.length(), .36 * dolly)));
+      flyTo(spot.clone().add(offset), spot.clone());
+    },
+  });
+
+  const touch = matchMedia('(pointer: coarse)');
+  const showHelp = () => { ui.help.textContent = touch.matches ? HELP.touch : HELP.mouse; };
+  touch.addEventListener('change', showHelp);
+  showHelp();
+  ui.reset.onclick = () => {
+    handling.clear();
+    const now = performance.now();
+    physics.beginReset(now);
+    flyTo(orbit.position0.clone(), orbit.target0.clone());
+  };
+
+  function zoom(amount) {
+    offset.copy(camera.position).sub(orbit.target);
+    offset.setLength(THREE.MathUtils.clamp(offset.length() * Math.exp(amount), orbit.minDistance, orbit.maxDistance));
+    camera.position.copy(orbit.target).add(offset);
+  }
+  const shortcuts = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-']);
+  window.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.toLowerCase() === 'r') ui.reset.click();
+    if (!shortcuts.has(event.key)) return;
+    event.preventDefault();
+    heldKeys.add(event.key);
+  });
+  window.addEventListener('keyup', event => heldKeys.delete(event.key));
+  window.addEventListener('blur', () => heldKeys.clear());
+
+  let last = performance.now();
+  const lastCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
+  let cameraChanged = true;
+  const lastPose = records.map(() => [new THREE.Vector3(Infinity, Infinity, Infinity), new THREE.Quaternion()]);
+  window.addEventListener('resize', () => { cameraChanged = true; });
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, .05);
+    last = now;
+    if (heldKeys.size) flight = null;
+    if (flight) {
+      const t = THREE.MathUtils.smoothstep((now - flight.now) / 740, 0, 1);
+      camera.position.copy(flight.from).lerp(flight.position, t);
+      orbit.target.copy(flight.fromTarget).lerp(flight.target, t);
+      if (t === 1) flight = null;
+    } else if (!handling.held && heldKeys.size) {
+      jog.setFromVector3(offset.copy(camera.position).sub(orbit.target));
+      jog.theta += (Number(heldKeys.has('ArrowLeft')) - Number(heldKeys.has('ArrowRight'))) * dt * 1.65;
+      jog.phi = THREE.MathUtils.clamp(jog.phi + (Number(heldKeys.has('ArrowDown')) -
+        Number(heldKeys.has('ArrowUp'))) * dt * 1.45, .012, orbit.maxPolarAngle);
+      camera.position.copy(orbit.target).add(offset.setFromSpherical(jog));
+      const amount = Number(heldKeys.has('-')) - Number(heldKeys.has('+') || heldKeys.has('='));
+      if (amount) zoom(dt * amount * 1.7);
+    }
+    if (!compareOverhead && !handling.held) {
+      // Panning stops at the edge of the mat, so the scene can't get lost.
+      offset.copy(orbit.target).clamp(PAN_MIN, PAN_MAX).sub(orbit.target);
+      orbit.target.add(offset);
+      camera.position.add(offset);
+      orbit.update();
+    }
+    physics.update(dt, now);
+    const motion = records.map(({mesh}, index) => {
+      const [position, rotation] = lastPose[index];
+      const moved = position.distanceToSquared(mesh.position) > 1e-12 ||
+        1 - Math.abs(rotation.dot(mesh.quaternion)) > 1e-9;
+      if (moved) {
+        position.copy(mesh.position);
+        rotation.copy(mesh.quaternion);
+      }
+      return moved;
+    }).some(Boolean);
+    settleUntil ??= now + SETTLE_MS;
+    const settling = now < settleUntil || settleFrames++ < SETTLE_FRAMES;
+    if (settling || cameraChanged || motion || lastCamera.distanceToSquared(camera.position) > 1e-11) {
+      studio.follow(camera);
+      reflection.update();
+      renderer.render(scene, camera);
+      lastCamera.copy(camera.position);
+      cameraChanged = false;
+    }
+    if (!settling) document.documentElement.dataset.ready = 'true';
+    if (!comparison || settling) requestAnimationFrame(frame);
+  }
+
+  // Some GPU drivers drop draws while shaders are still compiling. Because the
+  // loop only draws on change, that would leave holes until the camera moved.
+  await renderer.compileAsync(scene, camera);
+  let settleUntil;
+  let settleFrames = 0;
+  if (import.meta.env.DEV) window.studio = { camera, orbit, records, handling };
+  ui.status.hidden = true;
+  ui.controls.hidden = false;
+  requestAnimationFrame(frame);
+}
+
+start().catch(error => {
+  console.error(error);
+  ui.status.textContent = error.message || 'Webbvyn kunde inte starta.';
+  document.documentElement.dataset.ready = 'error';
+});

@@ -1,0 +1,85 @@
+# Keycult-studion
+
+En lokal, interaktiv WebGL-vy av No. 2 TKL med GMK Noire, Disintegration och
+handledsstödet i valnöt och svart aluminium. Geometrin, legends och positionerna
+kommer från samma Blender-skript som galleriets PNG-bilder.
+
+[Öppna studion](https://aastrand.github.io/keycult-render/)
+
+```sh
+npm --prefix web ci
+npm --prefix web run dev
+```
+
+Bygg med `npm --prefix web run build`. Öppna sedan `web/dist/keycult-studio.html`
+i en WebGL 2-webbläsare. Filen innehåller modell, texturer och fysikmotor.
+Om du öppnar `web/dist/index.html` direkt från disken skickar den dig vidare till
+den fristående filen.
+
+GitHub Actions bygger och publicerar sidan när `web/` ändras på `main`.
+
+## Styrning
+
+Det du börjar dra i är det du styr.
+
+| | På en pryl | I bakgrunden |
+| --- | --- | --- |
+| Ett finger / vänsterdrag | vrid | rotera vyn |
+| Två fingrar / högerdrag | flytta, eller kasta genom att släppa i farten | panorera |
+| Nyp / scroll | höj och sänk medan du håller i prylen | zooma |
+
+Skift-drag fungerar som högerdrag. Dubbeltryck eller dubbelklicka på en pryl för
+att gå närmare, eller i bakgrunden för att återställa kameran. Pilarna och `+` / `-`
+styr också kameran. **Återställ** eller `R` ställer tillbaka allt.
+
+## Reflektioner
+
+Stålet spårar fyra strålar per pixel mot mattan, golvet och handledsstödets profil.
+Softboxarna kommer från en förberäknad studiomiljö. Tangentbordet speglar inte sig
+självt.
+
+## Massor och tyngdpunkter
+
+Värdena i `public/scene.json` använder meter och kilogram. Tyngdpunkterna är
+uttryckta i varje glTF-grupps lokala koordinater.
+
+| Objekt | Massa | Beräknad tyngdpunkt |
+| --- | ---: | --- |
+| Keycult No. 2 TKL, alu/rostfritt, monterad | 3,84 kg | cirka 5 mm höger om mitten, 83 mm bakom framkanten och 14 mm över underlaget |
+| Handledsstöd, valnöt och anodiserat aluminium | cirka 0,38 kg | i sidled centrerad, cirka 26 mm bakom framkanten och 7 mm över undersidan |
+
+Keycults metriska tabell anger 3,84 kg för monterad alu/rostfritt och 2,64 kg för
+alu/alu, båda med keycaps. För alu/rostfritt anges också 7 lb 7 oz, motsvarande
+3,37 kg. Simuleringen använder det metriska värdet. Skillnaden mellan de
+metriska värdena och densiteterna ger en uppskattad massa för den utbytbara
+stålkomponenten. Den sammanvägda tyngdpunkten utgår från volymcentra i den
+modellerade geometrin plus en uppskattning av elektroniken, switcharna och keycapsen.
+[Keycults tekniska specifikationer](https://resources.keycult.com/specs_no_2_tkl.html)
+
+NovelKeys anger valnöt och anodiserat aluminium. Stödets massa beräknas genom
+att integrera den modellerade profilen med 610 kg/m³ för valnöt och 2 700 kg/m³
+för aluminium. Stödets verkliga vikt och de båda objektens verkliga
+tyngdpunkter har inte uppmätts. Tangentbordets kollisionskropp är en förenklad kil,
+medan stödet använder sin modellerade profil. Friktion och studs är inställda på känsla.
+[NovelKeys](https://novelkeys.com/collections/keycult/products/keycult-wrist-rests-r2) ·
+[COFORD, Guide to Hardwoods](https://www.coford.ie/media/coford/content/publications/projectreports/GuideHardwoods.pdf#page=52) ·
+[INL, materialdensiteter](https://inldigitallibrary.inl.gov/sites/sti/sti/Sort_12385.pdf#page=7)
+
+## Uppdatera modellen
+
+Kör från projektroten:
+
+```sh
+blender -b --python-exit-code 1 --python scripts/export_web_scene.py --
+```
+
+Exporten bygger den aktuella Blender-scenen och tar fram glTF-kompatibla
+texturer för trycket, väven och valnöten. Webbvyn använder ett kalibrerat
+studioljus med dynamiska skuggor och metallreflektioner från omgivningen.
+
+Jämför med galleriets PNG-bilder genom att öppna `?compare=close` eller
+`?compare=rear` vid 1400 × 900, eller `?compare=top` vid 1400 × 915. De lägena använder exakt
+kamerautsnitt från Blender och döljer kontrollerna.
+
+[Se Blender och webbvyn sida vid sida](previews/blender-vs-web.jpg). Bilden togs
+innan handledsstödet flyttades intill tangentbordet och fick sin bakre fasning.

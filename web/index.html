@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#090909">
+    <title>Keycult No. 2 TKL</title>
+    <meta name="description" content="Interactive 3D viewer of a black Keycult No. 2 TKL mechanical keyboard with GMK Noire keycaps, a walnut wrist rest and a patterned desk mat. Rotate the view, pick up, turn, stack and throw the objects with realistic physics. Dark studio look, works with mouse and touch.">
+  </head>
+  <body>
+    <main>
+      <canvas id="studio" aria-label="Interaktiv 3D-vy av tangentbord och handledsstöd" tabindex="0"></canvas>
+      <header>
+        <h1>Keycult No. 2 TKL</h1>
+        <p>GMK Noire <span>·</span> Disintegration</p>
+      </header>
+      <p id="status" role="status">Laddar Blender-modellen…</p>
+      <div id="controls" role="group" aria-label="Scenkontroller" hidden>
+        <div class="toolbar">
+          <button type="button" id="reset" title="Återställ objekten och kameran (R)">Återställ</button>
+        </div>
+        <p id="help"></p>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

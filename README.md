@@ -4,6 +4,8 @@ A Blender study of the black anodized Keycult No. 2 TKL with a mirror-polished s
 
 [View the render gallery](GALLERY.md)
 
+[Interactive web studio](https://aastrand.github.io/keycult-render/) · [About the studio](web/README.md)
+
 ## GMK Noire on Disintegration
 
 ![Three-quarter view of the Keycult No. 2 TKL with GMK Noire, the walnut wrist rest, and the Disintegration deskmat](output/Keycult_No2_TKL_GMK_Noire_Snedvy.png)
