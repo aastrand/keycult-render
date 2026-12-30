@@ -2,9 +2,7 @@
 
 A Blender study of the black anodized Keycult No. 2 TKL with a mirror-polished stainless steel baseplate, Swedish ISO keycaps, and the R2 walnut and black aluminum wrist rest.
 
-[View the render gallery](GALLERY.md)
-
-[Interactive web studio](https://aastrand.github.io/keycult-render/) · [About the studio](web/README.md)
+**[Open the interactive web studio](https://aastrand.github.io/keycult-render/)** · [View the render gallery](GALLERY.md)
 
 ## GMK Noire on Disintegration
 
@@ -15,6 +13,35 @@ A Blender study of the black anodized Keycult No. 2 TKL with a mirror-polished s
 ![Rear view of the Keycult No. 2 TKL with GMK Noire, showing the polished stainless steel and USB-C port](output/Keycult_No2_TKL_GMK_Noire_Baksida.png)
 
 [Open the Noire Blender scene](output/Keycult_No2_TKL_GMK_Noire.blend)
+
+## Interactive web studio
+
+[The web studio](https://aastrand.github.io/keycult-render/) shows the Noire build in the browser, on desktop and mobile. The keyboard and wrist rest are rigid bodies with their estimated masses, so you can lift, stack and throw them. The polished baseplate reflects the mat and the wrist rest as they move.
+
+Whatever you start dragging is what you control:
+
+| | On an object | On the background |
+| --- | --- | --- |
+| One finger / left drag | Turn it | Rotate the view |
+| Two fingers / right drag | Move it, or let go mid-motion to throw it | Pan |
+| Pinch / scroll | Raise or lower it while holding it | Zoom |
+
+Double-tap or double-click an object to move closer. **Återställ** (Reset) or `R` puts everything back.
+
+To run it locally:
+
+```bash
+npm --prefix web ci
+npm --prefix web run dev
+```
+
+After changing `build_scene.py`, export the model again:
+
+```bash
+blender -b --python-exit-code 1 --python scripts/export_web_scene.py --
+```
+
+GitHub Actions publishes the studio when files in `web/` change on `main`. [Physics, reflections and calibration (Swedish)](web/README.md)
 
 ## Render a build
 
@@ -55,7 +82,7 @@ The face renderer writes individual PNGs, atlas sheets, and a JSON index. The [b
 
 ## References and credits
 
-- Chassis dimensions and details come from Keycult specifications and product photography. Edge radii and mat compression are modeled estimates. [Source images](references/sources.json) · [Comparison cameras](references/comparison-cameras.json)
+- Chassis dimensions and details come from Keycult specifications and product photography. Edge radii and mat compression are modeled estimates. The wrist rest follows the published NovelKeys drawing, including the chamfer around its top edge, and sits against the keyboard. [Source images](references/sources.json) · [Comparison cameras](references/comparison-cameras.json)
 - The satin anodization and polished steel are matched visually to Lightning Keyboards' finish references. The walnut maps are generated at real scale, with open pores that drive color, roughness and relief. The color follows the TKL Walnut / Ano Black product image.
 - Deskmat artwork is by apiarykeyboards. The patterned mats use Oblotzky Industries artwork and NovelKeys material and edge references. [Deskmat references](references/deskmats/)
 - The Cherry-profile CAD is by Santiago Castelo and is distributed under the MIT license. [CAD source](https://github.com/endeavoursc/cherry-mx-keycaps/tree/ac20c0fc4727bacf5cf266316c70ec2b9ac17c2e) · [License](assets/Cherry-MIT.txt)

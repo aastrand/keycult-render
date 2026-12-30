@@ -81,5 +81,5 @@ Jämför med galleriets PNG-bilder genom att öppna `?compare=close` eller
 `?compare=rear` vid 1400 × 900, eller `?compare=top` vid 1400 × 915. De lägena använder exakt
 kamerautsnitt från Blender och döljer kontrollerna.
 
-[Se Blender och webbvyn sida vid sida](previews/blender-vs-web.jpg). Bilden togs
-innan handledsstödet flyttades intill tangentbordet och fick sin bakre fasning.
+[Se Blender och webbvyn sida vid sida](previews/blender-vs-web.jpg). Webbvyns
+aluminium är medvetet mörkare än Blenders, så att det skiljer sig från tangenterna.
