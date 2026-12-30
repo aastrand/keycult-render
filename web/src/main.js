@@ -280,7 +280,7 @@ async function start() {
   ui.sound.onclick = event => {
     if (event.detail) ui.sound.blur();
     sound.enabled = !sound.enabled;
-    ui.sound.textContent = sound.enabled ? 'Ljud på' : 'Ljud av';
+    ui.sound.title = sound.enabled ? 'Ljudet är på' : 'Ljudet är avstängt';
     ui.sound.setAttribute('aria-pressed', sound.enabled);
   };
 

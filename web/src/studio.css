@@ -28,3 +28,5 @@ html.comparison header, html.comparison #controls { display: none; }
   header { inset: 12px auto auto 14px; }
   #help { font-size: 12px; }
 }
+#sound svg { display: block; }
+#sound[aria-pressed="true"] .off, #sound[aria-pressed="false"] .on { display: none; }
