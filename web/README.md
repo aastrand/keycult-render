@@ -37,11 +37,12 @@ roterar vyn. **Återställ** ställer tillbaka allt.
 
 Ljudet startar vid första trycket och går att stänga av (`src/sound.js`).
 
-- Tangenterna använder inspelningar av Gateron Ink Black från kbsim, stämda mot
-  Oil King. Varje tangent har en egen klang, och hårda slag låter ljusare än mjuka.
+- Tangenterna använder inspelningar av Gateron Ink Black från kbsim, de
+  närmaste fria till Oil King. De spelas med lite mer bas och små skillnader per
+  tangent. Mjuka slag låter mörkare och hårda lite ljusare.
   En tangent klickar bara om den trycks ner med fart.
-- Stötar låter som tyg, trä mot aluminium eller aluminium mot aluminium, beroende
-  på var kropparna möts.
+- Stötar låter som tyg, trä eller aluminium, beroende på var kropparna möts.
+  Träffar stödet den rostfria undersidan eller baksidan klingar stålet.
 - Raspet när något glider följer friktionskraften och farten.
 
 Källor och licenser finns i [`public/sounds/LICENSE.txt`](public/sounds/LICENSE.txt).

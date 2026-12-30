@@ -1,11 +1,13 @@
-// Recorded knocks for wood and metal, grainy noise for scraping, and switch
-// sounds. The switches are Gateron Ink Black, which shares its bottom
-// housing material with the Oil King. The Oil King's nylon top is softened in
-// here with less upper clack. The depth of each hit is the same recording again,
-// slower and muffled, so nothing in it is synthetic.
+// Recorded knocks for wood and metal, grainy noise for scraping, and recorded
+// switches. The switches are Gateron Ink Black, the closest free recordings to
+// an Oil King. A normal key press only gets a little more low end: layering or
+// pitching them down quickly turns the keyboard into a plank.
 const PRESSES = ['space', 'enter', 'backspace', 'generic-r0', 'generic-r1', 'generic-r2', 'generic-r3', 'generic-r4'];
 const RELEASES = ['space', 'enter', 'backspace', 'generic'];
 const MAX_VOICES = 72;
+const SWITCH_LEVEL = .85;
+const HEADROOM = 6;
+const THOCK = { pitch: 420, lift: 5, top: -10 };
 const TAU = Math.PI * 2;
 
 // The same key always gets the same small quirks.
@@ -33,7 +35,8 @@ function bump(context, softness, decay) {
   return buffer;
 }
 
-const KNOCKS = { wood: ['wood-1', 'wood-2', 'wood-3'], metal: ['metal-1', 'metal-2', 'metal-3'] };
+const KNOCKS = { wood: ['wood-1', 'wood-2', 'wood-3'], metal: ['metal-1', 'metal-2', 'metal-3'],
+  steel: ['steel-1', 'steel-2'], ring: ['ring-1', 'ring-2'] };
 const FILES = [...PRESSES.map(name => `press-${name}`), ...RELEASES.map(name => `release-${name}`),
   ...Object.values(KNOCKS).flat()];
 
@@ -61,10 +64,11 @@ function grains(context, density, body) {
 }
 
 const SCRAPES = {
-  // Wood or aluminum across the ABS caps: raspy.
-  keys: { density: 190, body: .10, low: 900, high: 4200, level: .34 },
-  cloth: { density: 500, body: .55, low: 160, high: 1100, level: .30 },
-  hard: { density: 320, body: .30, low: 1500, high: 6000, level: .16 },
+  // Wood or aluminum across the ABS caps: a whisper, more air than grit.
+  keys: { density: 700, body: .8, low: 750, high: 3000, level: .15 },
+  // Cloth over rubber: a dull brush without any hiss.
+  cloth: { density: 420, body: .7, low: 70, high: 380, level: 1.5 },
+  hard: { density: 320, body: .30, low: 1500, high: 6000, level: .40 },
 };
 
 export async function decodeSamples(context, files) {
@@ -74,8 +78,8 @@ export async function decodeSamples(context, files) {
     const data = buffer.getChannelData(0);
     let peak = 0;
     for (const value of data) peak = Math.max(peak, Math.abs(value));
-    const start = data.findIndex(value => Math.abs(value) > peak * .06);
-    return { buffer, start: Math.max(0, start / buffer.sampleRate - .0008), gain: 1 / peak };
+    const start = data.findIndex(value => Math.abs(value) > peak * .015);
+    return { buffer, start: Math.max(0, start / buffer.sampleRate - .0008), peak };
   };
   const set = async (kind, names) => Object.fromEntries(await Promise.all(
     names.map(async name => [name, await load(`${kind}-${name}`)])));
@@ -90,17 +94,31 @@ export function makeVoices(context, samples, destination = context.destination) 
   output.gain.value = .8;
   const boost = context.createGain();
   boost.gain.value = 3.2;
-  const limiter = context.createDynamicsCompressor();
-  Object.entries({ threshold: -16, knee: 8, ratio: 9, attack: .002, release: .09 })
-    .forEach(([name, value]) => { limiter[name].value = value; });
-  const nylon = context.createBiquadFilter();
-  Object.assign(nylon, { type: 'peaking' });
-  nylon.frequency.value = 3300;
-  nylon.Q.value = .8;
-  nylon.gain.value = -4;
-  nylon.connect(boost).connect(limiter).connect(output).connect(destination);
+  // Straight through up to .7, then rounded off, so pile-ups don't crackle. A
+  // compressor would blunt the attack that makes a switch sound like one.
+  const shield = context.createWaveShaper();
+  shield.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+    const x = (i / 2048 - 1) * HEADROOM;
+    const size = Math.abs(x);
+    return size < .7 ? x : Math.sign(x) * (.7 + .28 * Math.tanh((size - .7) / .28));
+  });
+  const fit = context.createGain();
+  fit.gain.value = 1 / HEADROOM;
+  boost.connect(fit).connect(shield).connect(output).connect(destination);
 
-  const matBump = bump(context, .05, .016);
+  // More thock: lift the low end the recordings already have, and ease the top.
+  const switches = context.createBiquadFilter();
+  Object.assign(switches, { type: 'peaking' });
+  switches.frequency.value = THOCK.pitch;
+  switches.Q.value = .55;
+  switches.gain.value = THOCK.lift;
+  const top = context.createBiquadFilter();
+  Object.assign(top, { type: 'highshelf' });
+  top.frequency.value = 3800;
+  top.gain.value = THOCK.top;
+  switches.connect(top).connect(boost);
+
+  const matBump = bump(context, .032, .022);
   const scrapes = Object.fromEntries(Object.entries(SCRAPES).map(([kind, { density, body, low, high }]) => {
     const source = context.createBufferSource();
     source.buffer = grains(context, density, body);
@@ -111,13 +129,13 @@ export function makeVoices(context, samples, destination = context.destination) 
     Object.assign(ceiling, { type: 'lowpass' }).frequency.value = high;
     const gain = context.createGain();
     gain.gain.value = 0;
-    source.connect(floor).connect(ceiling).connect(gain).connect(limiter);
+    source.connect(floor).connect(ceiling).connect(gain).connect(fit);
     source.start();
     return [kind, { source, ceiling, gain, high }];
   }));
   let voices = 0;
 
-  function play(buffer, { when, start = 0, rate, level, brightness, pan }) {
+  function play(buffer, { when, start = 0, rate, level, brightness, pan, into = boost }) {
     if (voices >= MAX_VOICES || level < .002) return;
     voices++;
     const source = context.createBufferSource();
@@ -131,25 +149,20 @@ export function makeVoices(context, samples, destination = context.destination) 
     gain.gain.value = level;
     const side = context.createStereoPanner();
     side.pan.value = Math.max(-1, Math.min(1, pan));
-    source.connect(tone).connect(gain).connect(side).connect(nylon);
+    source.connect(tone).connect(gain).connect(side).connect(into);
     source.onended = () => { voices--; };
     source.start(when, start);
   }
 
-  // Sculpted rows: the far rows are tall and thin-sounding, the near ones deep.
-  const ROW_PITCH = [1.09, 1.035, 1, .975, .95, .93];
-  function character({ code, row, index, width }) {
+  function character({ code, row, index }) {
     const special = { Space: 'space', Enter: 'enter', Backspace: 'backspace' }[code];
     const seed = row * 31 + index;
-    // Long keys ring lower. The recordings of the three special keys have that already.
-    const size = special ? 1 : 1 - Math.min(.13, Math.max(0, width - .019) * 4.5);
     return {
+      // The recordings already run from the tall back row to the low front row.
       press: special ?? `generic-r${Math.max(0, row - 1)}`,
       release: special ?? 'generic',
-      rate: (special ? .93 : .90 * ROW_PITCH[row]) * size * (1 + .035 * quirk(seed)),
-      body: (code === 'Space' ? .74 : ROW_PITCH[row] * size) * (1 + .07 * quirk(seed + 500)),
-      level: (code === 'Space' ? 1.2 : 1) * (1 + .16 * quirk(seed + 900)),
-      bright: 1 + .22 * quirk(seed + 1300),
+      rate: (row === 0 ? 1.035 : 1) * (1 + .022 * quirk(seed)),
+      level: 1 + .12 * quirk(seed + 900),
     };
   }
 
@@ -159,41 +172,43 @@ export function makeVoices(context, samples, destination = context.destination) 
     // many keys went at once.
     key(kind, key, force, pan = 0, crowd = 1) {
       const sound = key.sound ??= character(key);
-      const wobble = 1 + (Math.random() - .5) * .03;
+      const wobble = 1 + (Math.random() - .5) * .016;
       // Soft presses land spread out like rain, hard ones all together.
       const when = context.currentTime + (crowd > 1 ? Math.random() * (.004 + .05 * (1 - force) ** 2) : 0);
       const share = 1 / Math.sqrt(Math.max(1, crowd / 5));
       const pressed = kind === 'press';
       const sample = samples[kind][pressed ? sound.press : sound.release];
-      const level = (pressed ? .07 + .75 * force ** 1.35 : .05 + .16 * force) * sound.level * share;
-      // Harder hits are brighter and a little higher. Soft ones turn creamy.
+      // Around .5 is normal typing and leaves the recording alone. Softer gets
+      // darker and lower, harder a little higher.
       play(sample.buffer, {
-        when, start: sample.start, pan, level: level * sample.gain,
-        rate: sound.rate * wobble * (pressed ? .87 + .17 * force : 1.04 + .06 * force),
-        brightness: sound.bright * (900 + 7600 * force ** 1.4) * (pressed ? 1 : 1.25),
+        when, start: sample.start, pan, into: switches,
+        level: SWITCH_LEVEL * sound.level * share * (pressed ? .12 + 1.76 * force ** 1.2 : .5 + force),
+        rate: sound.rate * wobble * (pressed ? .95 + .10 * force : 1),
+        brightness: pressed && force < .4 ? 2600 + 34000 * force : 20000,
       });
-      if (pressed) {
-        play(sample.buffer, {
-          when, start: sample.start, pan, level: (.10 + .5 * force) * sound.level * share * sample.gain,
-          rate: sound.body * wobble * (.50 + .06 * force), brightness: 700 + 700 * force,
-        });
-      }
     },
     // What the body hit decides the sound: the mat, or the other object's wood
     // or metal.
-    impact(kind, force, pan = 0, id = 'keyboard') {
+    impact(kind, force, pan = 0, id = 'keyboard', steel = false) {
       const when = context.currentTime;
       const wobble = 1 + (Math.random() - .5) * .08;
       if (kind === 'cloth') {
         const light = id === 'rest';
-        play(matBump, { when, pan, level: (light ? .12 : .22) * force ** 1.2,
-          rate: wobble * (light ? 1.7 : 1) + .08 * force, brightness: 350 + 3000 * force });
+        play(matBump, { when, pan, level: (light ? .15 : .26) * force ** 1.2,
+          rate: wobble * (light ? 1.2 : .9), brightness: 220 + 480 * force });
         return;
       }
       const strike = (name, level, rate, brightness) => {
         const choice = samples.knocks[name][Math.floor(Math.random() * samples.knocks[name].length)];
-        play(choice.buffer, { when, start: choice.start, pan, level: level * choice.gain, rate: rate * wobble, brightness });
+        play(choice.buffer, { when, start: choice.start, pan, level: level / choice.peak, rate: rate * wobble, brightness });
       };
+      if (steel) {
+        // The polished baseplate is a big, bare slab: a hard clonk that rings on.
+        strike(kind, .20 * force, kind === 'wood' ? 1.45 : 1.55, 1500 + 7000 * force);
+        strike('steel', .24 * force ** 1.1, .78, 3000 + 12000 * force);
+        strike('ring', .24 * force ** 1.2, 2.3, 2500 + 8000 * force);
+        return;
+      }
       if (kind === 'wood') {
         strike('wood', .34 * force ** 1.1, 1.45, 1200 + 6500 * force);
         strike('metal', .05 * force ** 1.5, 1.5, 1500 + 6000 * force);

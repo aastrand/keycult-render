@@ -44,6 +44,8 @@ const SLIDE_SPEED = .012; // m/s
 const SLIDES = { keys: 2.5, cloth: 22, hard: 6 };
 // The aluminum strip along the front of the wrist rest starts here.
 const STRIP = .049;
+// Stainless steel covers the keyboard's underside and the lower part of its rear.
+const STEEL = { rear: -.1336, seam: 0.01695 };
 
 export async function makePhysics(records, { matCenterZ, restGap }, emit = SILENT) {
   // The pads sink half a millimeter into the cloth.
@@ -156,12 +158,17 @@ export async function makePhysics(records, { matCenterZ, restGap }, emit = SILEN
         facing.copy(manifold.normal());
         relative.addScaledVector(facing, -relative.dot(facing));
         let kind = 'cloth';
+        let steel = false;
         if (other) {
+          turnBack.copy(record.body.rotation()).invert();
+          const under = Math.abs(spin.copy(facing).applyQuaternion(turnBack).y) > .7;
+          spin.copy(point).sub(record.body.translation()).applyQuaternion(turnBack);
+          steel = under ? spin.y < .006 : spin.z < STEEL.rear && spin.y < STEEL.seam;
           turnBack.copy(other.body.rotation()).invert();
           kind = point.sub(other.body.translation()).applyQuaternion(turnBack).z > STRIP ? 'metal' : 'wood';
         }
         pair.since = since + STEP;
-        contacts.push({ record, other, kind, impulse, leaning: since > LEANING });
+        contacts.push({ record, other, kind, steel, impulse, leaning: since > LEANING });
         slid(other ? 'hard' : 'cloth', impulse / STEP, relative.length());
       });
     }
@@ -189,7 +196,7 @@ export async function makePhysics(records, { matCenterZ, restGap }, emit = SILEN
     if (hit.leaning && jolt < LEANING_JOLT) return;
     hit.record.pause = IMPACT_PAUSE;
     if (hit.other) hit.other.pause = IMPACT_PAUSE;
-    emit.impact(hit.kind, Math.min(1, jolt / LOUDEST_IMPACT), record);
+    emit.impact(hit.kind, Math.min(1, jolt / LOUDEST_IMPACT), record, hit.steel);
   }
 
   function hearSlides(time) {
