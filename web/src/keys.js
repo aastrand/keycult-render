@@ -3,8 +3,10 @@ import * as THREE from 'three';
 // Every key rides on its own spring. Whatever presses on a key top pushes it
 // down by up to 4 mm, and the spring pushes back on both bodies.
 export const TRAVEL = .004;
+// 55 g at the bottom. Real switches start at about 30 g, but then the light
+// wrist rest would hardly press the keys at all.
 const PRELOAD = .06; // N
-const STIFFNESS = 135; // N/m, about 60 g at the bottom
+const STIFFNESS = 120; // N/m
 const DAMPING = 1.3;
 const BOTTOM_STIFFNESS = 9000;
 const MAX_FORCE = 14;
