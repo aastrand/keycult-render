@@ -61,6 +61,10 @@ of the reference steel-bottom keyboard and walnut rest with an aluminium bar.
 [CannonKeys Mizu](https://cannonkeys.com/products/mizu-deskmat) ·
 [Additional desk mat artwork](public/mats/SOURCES.md)
 
+The keycap selector includes Botanical 2, Striker 2, Oblivion v3.1 Git Base,
+8008 2 Standard, Metropolis R2, WoB and Minimal 2 (BoW) on the studio's
+88-key Swedish ISO layout. [Official kit cards and legend comparisons](../references/keycap-kits/norde/README.md)
+
 ## Sound
 
 Sound starts on the first interaction and can be muted. Phones and tablets start

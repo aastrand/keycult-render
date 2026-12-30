@@ -41,8 +41,20 @@ NOIRE_MAT_DEPTH = 400
 # Disintegration's bottom row divider is centered at y=703 in the 800 px print.
 NOIRE_MAT_FRONT_CLEARANCE = 48.5
 
+REFERENCE_KITS = {
+    'botanical': 'GMK CYL Botanical 2',
+    'striker': 'GMK CYL Striker 2',
+    'oblivion': 'GMK CYL Oblivion v3.1 Git Base',
+    '80082': 'GMK CYL 8008 2 Standard',
+    'metropolis': 'GMK CYL Metropolis R2',
+    'wob': 'GMK CYL NorDe WoB',
+    'bow': 'GMK CYL Minimal 2 BoW',
+}
+KEYCAP_NAMES = {'foundation': 'GMK Foundation CYL R2', 'noire': 'GMK CYL Noire R2',
+                'dualshot2': 'GMK CYL Dualshot 2', **REFERENCE_KITS}
+
 parser = argparse.ArgumentParser(description='Build and render the Keycult TKL study.')
-parser.add_argument('--keycaps', choices=('foundation', 'noire', 'dualshot2'), default='foundation')
+parser.add_argument('--keycaps', choices=KEYCAP_NAMES, default='foundation')
 parser.add_argument('--deskmat', choices=('wool', 'diffraction', 'disintegration'),
                     help='Choose a mat. Noire defaults to Disintegration, other kits to wool.')
 parser.add_argument('--noire-ivory-accents', action='store_true',
@@ -897,8 +909,7 @@ bpy.ops.object.delete(use_global=False)
 scene = bpy.context.scene
 scene.unit_settings.system = 'METRIC'
 scene.unit_settings.length_unit = 'MILLIMETERS'
-keycap_name = {'foundation': 'GMK Foundation CYL R2', 'noire': 'GMK CYL Noire R2',
-               'dualshot2': 'GMK CYL Dualshot 2'}[keycap_kit]
+keycap_name = KEYCAP_NAMES[keycap_kit]
 scene['Study status'] = f'ISO WK with Cherry-profile CAD and {keycap_name}. Exterior case and finish approximated.'
 scene['Cherry profile geometry'] = 'Santiago Castelo, endeavoursc/cherry-mx-keycaps (MIT), FBX at ac20c0f.'
 bpy.data.texts.new('Cherry CAD license').write((ROOT / 'assets' / 'Cherry-MIT.txt').read_text())
@@ -984,7 +995,40 @@ else:
         }
 
 
-def cap_style(label, foundation_mat):
+# Representative card swatches group keys that share the same plastic even
+# when the renderer shades individual rows differently.
+KIT_SWATCHES = {
+    'botanical': ((216,220,224), (66,87,78), (164,185,176)),
+    'striker': ((43,78,133), (59,64,90), (229,235,243)),
+    'oblivion': ((104,109,112), (79,79,79), (189,185,176), (190,81,73),
+                 (55,127,148), (194,151,82), (154,174,113), (158,154,175)),
+    '80082': ((114,125,141), (37,41,52), (211,81,110)),
+    'metropolis': ((42,51,58), (70,211,182), (239,178,81), (187,74,55),
+                   (75,52,24), (160,80,74)),
+    'wob': ((34,34,35), (231,230,224)),
+    'bow': ((222,219,214), (23,22,21)),
+}
+
+
+def traced_kit_material(rgb):
+    swatch = min(KIT_SWATCHES[keycap_kit],
+                 key=lambda color: sum((a-b)**2 for a,b in zip(rgb, color)))
+    name = f'{keycap_name} | #{bytes(swatch).hex()}'
+    return bpy.data.materials.get(name) or cap_color(name, swatch, .50, .14)
+
+
+def traced_key_id(label, units, x):
+    if label == 'Shift':
+        return 'Shift left' if units == 1.25 else 'Shift right'
+    if label in ('Super', 'Control') and x > 0:
+        return label + ' right'
+    return label or 'Space'
+
+
+def cap_style(label, foundation_mat, units=1, x=0):
+    if keycap_kit in REFERENCE_KITS:
+        face = kit_legend_refs[traced_key_id(label, units, x)]
+        return traced_kit_material(face['cap_rgb']), traced_kit_material(face['ink_rgb'])
     if keycap_kit == 'noire':
         if options.noire_ivory_accents and label in ('Esc', '←', '↓', '→', '↑'):
             return noire_ivory, noire_black
@@ -1231,7 +1275,15 @@ def noire_legend(cap, surface, label, x, units, ink):
                         noire_legend_refs[reference]['polygons'], ink)
 
 
-def kit_legend(cap, surface, label, units, mat, ink):
+def kit_legend(cap, surface, label, units, mat, ink, x=0):
+    if keycap_kit in REFERENCE_KITS:
+        reference = traced_key_id(label, units, x)
+        outline = kit_legend_refs[reference]
+        cap['Legend reference'] = reference
+        cap['Legend kit card'] = outline['source']
+        if outline['polygons']:
+            place_traced_legend(cap, surface, f'{keycap_name} {reference}', outline['polygons'], ink)
+        return
     if not label:
         return
     reference = label
@@ -1246,7 +1298,7 @@ def kit_legend(cap, surface, label, units, mat, ink):
 
 
 def key(label, x, y, units, row, mat):
-    mat, ink = cap_style(label, mat)
+    mat, ink = cap_style(label, mat, units, x)
     profile = (1, 1, 2, 3, 4, 4)[row]
     if units == 6.25:
         template = 'Convex_6.25u'
@@ -1258,7 +1310,7 @@ def key(label, x, y, units, row, mat):
     if keycap_kit == 'noire':
         noire_legend(obj, surface, label, x, units, ink)
     else:
-        kit_legend(obj, surface, label, units, mat, ink)
+        kit_legend(obj, surface, label, units, mat, ink, x)
 
 def iso_enter():
     width = 1.5 * UNIT
@@ -1603,6 +1655,10 @@ elif keycap_kit == 'dualshot2':
         (hero, 'Keycult_No2_TKL_GMK_Dualshot_2_Snedvy.png', 950),
         (top, 'Keycult_No2_TKL_GMK_Dualshot_2_Ovanifran.png', 915),
     ]
+elif keycap_kit in REFERENCE_KITS:
+    prefix = 'Keycult_No2_TKL_' + keycap_name.replace(' ', '_')
+    project = prefix + '.blend'
+    views = [(hero, prefix + '_Angle.png', 950), (top, prefix + '_Top.png', 915)]
 else:
     project = foundation_prefix.rstrip('_') + '.blend'
     views = [(cam, name.replace('Keycult_No2_TKL_', foundation_prefix, 1), height)

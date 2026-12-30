@@ -15,7 +15,10 @@ const bare = {
 const feetColours = { black: 'Black', grey: 'Grey', white: 'White' };
 
 const options = {
-  kit: { noire: 'GMK Noire', foundation: 'GMK Foundation', dualshot2: 'GMK Dualshot 2' },
+  kit: { noire: 'GMK Noire', foundation: 'GMK Foundation', dualshot2: 'GMK Dualshot 2',
+    botanical: 'GMK Botanical 2', striker: 'GMK Striker 2',
+    oblivion: 'GMK Oblivion v3.1 Git Base', '80082': 'GMK 8008 2 Standard',
+    metropolis: 'GMK Metropolis R2', wob: 'GMK WoB', bow: 'GMK Minimal 2 (BoW)' },
   mat: { disintegration: 'Noire Disintegration', diffraction: 'Noire Diffraction',
     'git-branches': 'Git Branches', 'hilbert-dark': 'Hilbert Dark',
     'botanical-dark': 'Botanical Dark', 'botanical-light': 'Botanical Light',

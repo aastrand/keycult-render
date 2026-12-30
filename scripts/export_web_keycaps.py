@@ -9,8 +9,6 @@ root = Path(__file__).resolve().parents[1]
 output = root / 'web' / 'public'
 source = root / 'build_scene.py'
 kit = sys.argv[sys.argv.index('--') + 1]
-if kit not in ('dualshot2', 'foundation'):
-    raise ValueError(f'Unsupported keycap kit: {kit}')
 sys.argv = [str(source), '--', '--keycaps', kit, '--output-dir', str(output)]
 model = runpy.run_path(str(source))
 keyboard = model['keyboard_contact']
