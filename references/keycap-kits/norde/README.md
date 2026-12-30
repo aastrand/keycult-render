@@ -18,10 +18,6 @@ third-level marks shown on the kit cards. Base-kit modifier legends are kept
 as drawn, including Git commands, Striker kana and the kit's Fn or Code labels.
 Each trace records the native card crop, key center and calibrated scale.
 
-[Open the per-key comparisons](../../../output/legend-review/index.html)
-Every comparison uses the web model's exported mesh in a perpendicular view
-with the vendor card crop shown at the same scale.
-
 Regenerate the legend traces with `python scripts/tracing/norde_cards.py`.
 Export each updated kit one at a time with
 `blender -b -t 2 --python scripts/export_web_keycaps.py -- <kit>`.

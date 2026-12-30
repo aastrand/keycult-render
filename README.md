@@ -2,7 +2,7 @@
 
 A Blender study of the black anodized Keycult No. 2 TKL with a mirror-polished stainless steel baseplate, Swedish ISO keycaps, and the R2 walnut and black aluminum wrist rest.
 
-**[Open the interactive web studio](https://aastrand.github.io/keycult-render/)** · [Render gallery](GALLERY.md) · [Per-key legend comparisons](output/legend-review/index.html)
+**[Open the interactive web studio](https://aastrand.github.io/keycult-render/)** · [Render gallery](GALLERY.md)
 
 ## GMK Noire on Disintegration
 
@@ -78,7 +78,7 @@ blender -b -t 10 output/Keycult_No2_TKL_GMK_Noire.blend --python-exit-code 1 \
   --python scripts/render_keycap_faces.py -- /tmp/keycap-faces --expected-count 88
 ```
 
-The original tracing tools use Pillow, ImageMagick and Potrace. The NorDe tracer uses Pillow, NumPy and Potrace. The face renderer writes individual PNGs, atlas sheets, and a JSON index. The seven newer presets also have [side-by-side sheets](output/legend-review/index.html) that pair all 88 web meshes with their kit-card crops at the same scale. The [bundled GMK swatch chart](references/keycap-kits/gmk-standard-colors.pdf) records the published resin colors. Foundation's BV Esc uses an estimated display RGB of `53, 51, 45`.
+The original tracing tools use Pillow, ImageMagick and Potrace. The NorDe tracer uses Pillow, NumPy and Potrace. The face renderer writes individual PNGs, atlas sheets, and a JSON index. The [bundled GMK swatch chart](references/keycap-kits/gmk-standard-colors.pdf) records the published resin colors. Foundation's BV Esc uses an estimated display RGB of `53, 51, 45`.
 
 ## References and credits
 

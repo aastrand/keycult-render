@@ -60,8 +60,7 @@ of the reference steel-bottom keyboard and walnut rest with an aluminium bar.
 [Wrist Rest R2](https://novelkeys.com/products/keycult-wrist-rests-r2)
 
 [Desk mat artwork credits](public/mats/SOURCES.md) ·
-[NorDe kit card credits](../references/keycap-kits/norde/README.md) ·
-[Per-key legend comparisons](../output/legend-review/index.html)
+[NorDe kit card credits](../references/keycap-kits/norde/README.md)
 
 ## Sound
 
