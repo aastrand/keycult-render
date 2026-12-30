@@ -1,14 +1,26 @@
 {
   "chassis/novelkeys-black-wk-above.jpg": {
     "source": "https://novelkeys.com/products/keycult-no-2-tkl",
-    "note": "Composited from the official transparent configurator layers for black WK and polished stainless steel."
+    "credit": "NovelKeys / Keycult",
+    "note": "Reference composite from the official transparent configurator layers for black WK and polished stainless steel. The web viewer renders its own Blender-exported chassis.",
+    "layerSources": [
+      "https://cdn.shopify.com/s/files/1/3099/8088/files/No2TKL_Above_Top_Alu_Black_WK.png?v=1765808749",
+      "https://cdn.shopify.com/s/files/1/3099/8088/files/No2TKL_Above_Bottom_Stainless_Steel_Mirror.png?v=1765564897"
+    ]
   },
   "chassis/novelkeys-black-wk-underside.jpg": {
     "source": "https://novelkeys.com/products/keycult-no-2-tkl",
-    "note": "Composited from the official transparent configurator layers for black WK and polished stainless steel."
+    "credit": "NovelKeys / Keycult",
+    "note": "Reference composite from the official transparent configurator layers for black WK and polished stainless steel. The web viewer renders its own Blender-exported chassis.",
+    "layerSources": [
+      "https://cdn.shopify.com/s/files/1/3099/8088/files/No2TKL_Underside_Top_Alu_Black_WK.png?v=1765809065",
+      "https://cdn.shopify.com/s/files/1/3099/8088/files/No2TKL_Underside_Bottom_Stainless_Steel_Mirror.png?v=1765564917"
+    ]
   },
   "chassis/novelkeys-polished-stainless-bottom.png": {
-    "source": "https://novelkeys.com/cdn/shop/files/No2TKL_Underside_Bottom_Stainless_Steel_Mirror.png?v=1765564917"
+    "source": "https://novelkeys.com/cdn/shop/files/No2TKL_Underside_Bottom_Stainless_Steel_Mirror.png?v=1765564917",
+    "credit": "NovelKeys / Keycult",
+    "note": "Official configurator layer kept as a shape and finish reference."
   },
   "chassis/lightning-polished-steel-side.jpg": {
     "source": "https://images.squarespace-cdn.com/content/v1/5f68da90297b94613c756dd6/dfef298b-184d-485f-b4af-b2fc2c1f69ac/LXI03387+1.jpg?format=1500w"
@@ -100,6 +112,18 @@
   },
   "deskmats/oblotzky-disintegration.jpg": {
     "source": "https://oblotzky.industries/products/gmk-cyl-noire"
+  },
+  "deskmats/noire-diffraction-fore-efter.png": {
+    "derivedFrom": "deskmats/oblotzky-diffraction.jpg",
+    "note": "Project before-and-after Blender renders with apiarykeyboards' Diffraction artwork."
+  },
+  "deskmats/noire-disintegration-fore-efter.png": {
+    "derivedFrom": "deskmats/oblotzky-disintegration.jpg",
+    "note": "Project before-and-after Blender renders with apiarykeyboards' Disintegration artwork."
+  },
+  "deskmats/noire-weave-comparison.jpg": {
+    "derivedFrom": "deskmats/noire-disintegration-fore-efter.png and deskmats/noire-diffraction-fore-efter.png",
+    "note": "Crops of project renders comparing the woven surface and edge stitching."
   },
   "deskmats/novelkeys-diffraction.jpg": {
     "source": "https://novelkeys.com/products/noire-deskpad"

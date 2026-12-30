@@ -35,7 +35,8 @@ objects and camera to their starting positions.
 ## Configuration
 
 Open **Configuration** to mix finishes and materials based on the NovelKeys No. 2/TKL WK
-and Wrist Rest R2 TKL catalogues.
+and Wrist Rest R2 TKL catalogues. NovelKeys’ configurator imagery was used for visual
+comparison. The live scene uses the Blender meshes exported from this repository.
 
 - Choose an exterior case finish independently of the bottom plate.
 - Choose mirror-polished stainless steel, satin clear-coated brass or copper,
@@ -60,7 +61,9 @@ of the reference steel-bottom keyboard and walnut rest with an aluminium bar.
 [Wrist Rest R2](https://novelkeys.com/products/keycult-wrist-rests-r2)
 
 [Desk mat artwork credits](public/mats/SOURCES.md) ·
-[NorDe kit card credits](../references/keycap-kits/norde/README.md)
+[NorDe kit card credits](../references/keycap-kits/norde/README.md) ·
+[Full reference credits](../README.md#references-and-credits) ·
+[Bundled software and CAD notices](public/THIRD_PARTY_NOTICES.txt)
 
 ## Sound
 

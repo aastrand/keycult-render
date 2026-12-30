@@ -23,6 +23,9 @@ for (const [file, type] of [
 }
 const code = await readFile(`dist/${script[1]}`, 'utf8');
 const css = await readFile(`dist/${style[1]}`, 'utf8');
+const notices = await readFile('dist/THIRD_PARTY_NOTICES.txt', 'utf8');
+const soundNotices = await readFile('dist/sounds/LICENSE.txt', 'utf8');
+const licenseText = `${notices}\n\n${soundNotices}`.replace(/<\/script/gi, '<\\/script');
 html = html.replace(script[0], () => `<script type="module">
 const studioAssetData = new Map(Array.from(document.querySelectorAll('script[data-asset]'),
   element => [element.dataset.asset, element]));
@@ -42,7 +45,7 @@ globalThis.keycultAsset = name => {
 ${code.replace(/<\/script/gi, '<\\/script')}
 </script>`)
   .replace(style[0], () => `<style>${css}</style>`)
-  .replace('</body>', () => `${assets.join('\n')}\n</body>`);
+  .replace('</body>', () => `${assets.join('\n')}\n<script type="text/plain" id="third-party-notices">${licenseText}</script>\n</body>`);
 await writeFile('dist/keycult-studio.html', html);
 
 const localRedirect = `<script>
