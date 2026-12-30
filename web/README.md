@@ -1,8 +1,9 @@
 # Keycult Studio
 
-An interactive WebGL view of the No. 2 TKL with GMK Noire, a Disintegration desk
-mat and a walnut wrist rest with a black aluminium bar. The geometry, legends
-and layout come from the same Blender script as the gallery renders.
+An interactive WebGL view of the No. 2 TKL. The default build pairs GMK Noire
+and a Disintegration desk mat with a walnut wrist rest and black aluminium bar.
+The geometry, legends and layout come from the same Blender script as the
+gallery renders.
 
 [Open the studio](https://aastrand.github.io/keycult-render/)
 
@@ -13,7 +14,8 @@ npm --prefix web run dev
 
 Run `npm --prefix web run build` and open `web/dist/keycult-studio.html` in a
 WebGL 2 browser for an offline preview. It includes the models, textures and
-physics engine. Opening `web/dist/index.html` from disk redirects to the
+physics engine. Alternate models and textures are decoded when selected.
+Opening `web/dist/index.html` from disk redirects to the
 standalone file. GitHub Actions publishes the viewer when `web/` changes on
 `main`.
 
@@ -41,11 +43,13 @@ and Wrist Rest R2 TKL catalogues.
 - Choose walnut or frosted polycarbonate for the wrist rest and a separate finish
   for the front bar.
 - Choose black, grey or white rubber feet independently for the keyboard and wrist rest.
-- Choose GMK Noire, Foundation or Dualshot 2. Each has its own cap meshes, colours
-  and legends from Blender.
-- Choose from Noire, Oblivion (Git Branches and Hilbert Dark), Botanical, Dualshot,
-  80082 (Geo and Hypno in both colourways), Metropolis, Godspeed, NASA and Mizu.
-  The added mats use cropped vendor images for the print.
+- Choose GMK Noire, Foundation R2, Dualshot 2, Botanical 2, Striker 2, Oblivion
+  v3.1 Git Base, 8008 2 Standard (pink), Metropolis R2, NorDe WoB or Minimal 2
+  (BoW). All ten use the 88-key Swedish ISO layout.
+- Choose Hexagon Light, a solid in black, white, beige or grey, or a patterned
+  mat from Noire, Oblivion, Botanical, Dualshot, 80082, Metropolis, Godspeed,
+  NASA or Mizu. The solids keep the 900 × 400 mm woven surface and use
+  colour-matched stitching.
 
 The viewer uses the ISO WK geometry throughout. Finishes and milling patterns
 are visual approximations. The simulation uses the mass and contact properties
@@ -55,15 +59,9 @@ of the reference steel-bottom keyboard and walnut rest with an aluminium bar.
 [Bottom plates](https://novelkeys.com/products/keycult-no-2-tkl-bottom) ·
 [Wrist Rest R2](https://novelkeys.com/products/keycult-wrist-rests-r2)
 
-[Noire](https://novelkeys.com/products/noire-deskpad) ·
-[Godspeed v2](https://novelkeys.com/products/godspeed-v2-deskpads) ·
-[NASA](https://novelkeys.com/products/nasa-deskpads) ·
-[CannonKeys Mizu](https://cannonkeys.com/products/mizu-deskmat) ·
-[Additional desk mat artwork](public/mats/SOURCES.md)
-
-The keycap selector includes Botanical 2, Striker 2, Oblivion v3.1 Git Base,
-8008 2 Standard, Metropolis R2, WoB and Minimal 2 (BoW) on the studio's
-88-key Swedish ISO layout. [Official kit cards and legend comparisons](../references/keycap-kits/norde/README.md)
+[Desk mat artwork credits](public/mats/SOURCES.md) ·
+[NorDe kit card credits](../references/keycap-kits/norde/README.md) ·
+[Per-key legend comparisons](../output/legend-review/index.html)
 
 ## Sound
 
@@ -77,8 +75,8 @@ with iOS 16.4 or newer. Add `?soundinfo` to see audio diagnostics.
 - Impacts follow the point of contact and selected finish. The polycarbonate
   rest has a short plastic tap and softer scrape. The anodized aluminium
   baseplate has a short clack, while stainless steel can ring.
-- Sliding sound follows friction and speed. Backplate contact has a soft rasp
-  on anodized aluminium and a quieter scrape on polished stainless steel.
+- Sliding sound follows friction and speed. The synthesized scrape is a soft
+  rasp on anodised aluminium and quieter on polished stainless steel.
 
 [Sound sources and licences](public/sounds/LICENSE.txt)
 
@@ -133,14 +131,14 @@ tuned for the viewer.
 
 ## Export the models
 
-Run from the project root:
+Run from the project root. Export alternate kits one at a time.
 
 ```sh
 blender -b --python-exit-code 1 --python scripts/export_web_scene.py --
-blender -b --python-exit-code 1 --python scripts/export_web_keycaps.py -- foundation
-blender -b --python-exit-code 1 --python scripts/export_web_keycaps.py -- dualshot2
+blender -b -t 2 --python-exit-code 1 --python scripts/export_web_keycaps.py -- botanical
 ```
 
 The main export builds the current Blender scene and prepares glTF-compatible
-maps for the print, weave and walnut. The other exports contain the alternate
-cap sets.
+maps for the print, weave and walnut. Use `foundation`, `dualshot2`,
+`botanical`, `striker`, `oblivion`, `80082`, `metropolis`, `wob` or `bow`
+for a cap-only export. The standalone build picks up each exported kit.

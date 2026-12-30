@@ -1,9 +1,10 @@
 # Additional desk mat artwork
 
-Vendor images cropped to the mat face and used as print previews.
+Vendor images are cropped to the mat face and used as print previews. The four
+solid mats use project-defined colours and the existing weave.
 
-- [git-branches.jpg](https://cdn.shopify.com/s/files/1/0335/2087/7700/products/gmk_oblivion_v3_1_deskmat_git_branches_8623930e-6e61-4d29-af70-30a6837fd11d.jpg?v=1713974272)
-- [hilbert-dark.jpg](https://cdn.shopify.com/s/files/1/0335/2087/7700/products/gmk_oblivion_v3_1_deskmat_hilbert_dark.jpg?v=1713974272)
+- Git Branches by Oblotzky and Biip. [git-branches.jpg source](https://cdn.shopify.com/s/files/1/0335/2087/7700/products/gmk_oblivion_v3_1_deskmat_git_branches_8623930e-6e61-4d29-af70-30a6837fd11d.jpg?v=1713974272)
+- Hilbert Dark by Zambumon, published by Oblotzky Industries. [hilbert-dark.jpg source](https://cdn.shopify.com/s/files/1/0335/2087/7700/products/gmk_oblivion_v3_1_deskmat_hilbert_dark.jpg?v=1713974272)
 - [botanical-light.jpg](https://cdn.shopify.com/s/files/1/0054/0878/4458/products/Botanical-Light.png?v=1625943184)
 - [botanical-dark.jpg](https://cdn.shopify.com/s/files/1/0054/0878/4458/products/Botanical-Dark.png?v=1625943184)
 - [metropolis-standard.jpg](https://cdn.shopify.com/s/files/1/0335/2087/7700/products/gmk_metropolis_2_deskmat_01_standard.jpg?v=1713972949)
@@ -14,4 +15,7 @@ Vendor images cropped to the mat face and used as print previews.
 - [geo-bl00.jpg](https://cdn.shopify.com/s/files/1/0054/0878/4458/products/Geo-BL00.png?v=1607048685)
 - [hypno-8008.jpg](https://cdn.shopify.com/s/files/1/0054/0878/4458/products/Hypno-8008.png?v=1607048686)
 - [hypno-bl00.jpg](https://cdn.shopify.com/s/files/1/0054/0878/4458/products/Hypno-BL00.png?v=1607048686)
-- [hexagon-light.jpg](https://www.deskhero.ca/products/deskmats-gmk-serika-2-extras) uses Zambumon's Serika 2 Hexagon Light kit render.
+- Noire Diffraction and Disintegration by apiarykeyboards. [Diffraction and Disintegration source collection](../../../references/deskmats/)
+- Godspeed v2 Dark and NASA White Logotype use NovelKeys product artwork. [godspeed.jpg source](https://novelkeys.com/products/godspeed-v2-deskpads) · [nasa.jpg source](https://novelkeys.com/products/nasa-deskpads)
+- Mizu Full Moon uses CannonKeys product artwork. [mizu.jpg source](https://cannonkeys.com/products/mizu-deskmat)
+- Hexagon Light by Zambumon, from the Serika 2 kit render published by Deskhero. [Product page](https://www.deskhero.ca/products/deskmats-gmk-serika-2-extras) · [hexagon-light.jpg source](https://www.deskhero.ca/cdn/shop/products/ZAMBUMON-GMK_SERIKA_2-KIT_13-HEXAGON_LIGHT-LB_2048x2048_2048x1365_2e72f835-abf5-44f2-8a91-887ad57e2806.png?v=1634849475&width=2048)
