@@ -89,3 +89,7 @@ The original tracing tools use Pillow, ImageMagick and Potrace. The NorDe tracer
 - The Cherry-profile CAD is by Santiago Castelo and is distributed under the MIT license. [CAD source](https://github.com/endeavoursc/cherry-mx-keycaps/tree/ac20c0fc4727bacf5cf266316c70ec2b9ac17c2e) · [License](assets/Cherry-MIT.txt)
 - Adwaita Sans is distributed under the SIL Open Font License. [Font credits and license](assets/Adwaita-LICENSE.txt)
 - Switch recordings are from Thomas Lai's kbsim. The recorded wood and metal knocks are from Kenney's Impact Sounds. [Sound sources and licenses](web/public/sounds/LICENSE.txt)
+
+## License
+
+The original project code and project-owned assets are available under the [BSD Zero Clause License (0BSD)](LICENSE). Third-party materials, including reference imagery, printed artwork, CAD, fonts, sound recordings and dependencies, retain their respective rights and license terms.
