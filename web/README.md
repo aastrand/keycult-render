@@ -35,7 +35,8 @@ roterar vyn. **Återställ** ställer tillbaka allt.
 
 ## Ljud
 
-Ljudet startar vid första trycket och går att stänga av (`src/sound.js`). Är det tyst
+Ljudet startar vid första trycket och går att stänga av (`src/sound.js`).
+På mobil och surfplatta är det avstängt tills man trycker på högtalaren. Är det tyst
 på en enhet visar `?ljudinfo` i adressen vad ljudmotorn gör.
 
 - Tangenterna använder inspelningar av Gateron Ink Black från kbsim, de

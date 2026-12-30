@@ -249,11 +249,10 @@ export function makeVoices(context, samples, destination = context.destination) 
 }
 
 // Browsers only allow sound after a tap or key press, so the audio starts then.
-export function makeSound(asset) {
+export function makeSound(asset, enabled = true) {
   let voices = null;
   let context = null;
   let samples = null;
-  let enabled = true;
   let first = null;
   let attempts = 0;
   let asked = 0;

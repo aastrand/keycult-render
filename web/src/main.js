@@ -148,7 +148,8 @@ async function start() {
     { mesh: find('Keyboard'), id: 'keyboard', label: 'Tangentbordet', ...metadata.keyboard },
     { mesh: find('Wrist rest'), id: 'rest', label: 'Handledsstödet', ...metadata.rest },
   ];
-  const sound = makeSound(asset);
+  // Phones and tablets start silent, until the speaker is tapped.
+  const sound = makeSound(asset, !matchMedia('(pointer: coarse)').matches);
   const heard = new THREE.Vector3();
   // Left and right follow the screen, whichever way the board is turned.
   const panOf = object => THREE.MathUtils.clamp(object.getWorldPosition(heard).project(camera).x * .6, -.8, .8);
@@ -280,9 +281,13 @@ async function start() {
   ui.sound.onclick = event => {
     if (event.detail) ui.sound.blur();
     sound.enabled = !sound.enabled;
+    showSound();
+  };
+  function showSound() {
     ui.sound.title = sound.enabled ? 'Ljudet är på' : 'Ljudet är avstängt';
     ui.sound.setAttribute('aria-pressed', sound.enabled);
-  };
+  }
+  showSound();
 
   let last = performance.now();
   const lastCamera = new THREE.Vector3(Infinity, Infinity, Infinity);
