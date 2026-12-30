@@ -156,7 +156,8 @@ async function start() {
   const panOf = object => THREE.MathUtils.clamp(object.getWorldPosition(heard).project(camera).x * .6, -.8, .8);
   const physics = await makePhysics(records, metadata, {
     key: (kind, key, force, crowd) => sound.key(kind, key, force, panOf(key.object), crowd),
-    impact: (kind, force, record, steel) => sound.impact(kind, force, panOf(record.mesh), record.id, steel),
+    impact: (kind, force, record, plate) =>
+      sound.impact(kind, force, panOf(record.mesh), record.id, plate, record.bodySound),
     slide: (kind, strength, speed) => sound.slide(kind, strength, speed),
   });
   const view = compareOverhead ? metadata.overhead :

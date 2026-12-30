@@ -74,9 +74,11 @@ with iOS 16.4 or newer. Add `?soundinfo` to see audio diagnostics.
 - The keyboard uses Gateron Ink Black recordings from kbsim as an approximation
   of Oil Kings, with a bass boost and slight variation per key. A soft press
   sounds darker, a hard press brighter. Slow presses remain silent.
-- Impacts can sound like cloth, wood or aluminium according to the point of
-  contact. In the reference configuration the underside and rear can ring.
-- Sliding sound follows friction and speed.
+- Impacts follow the point of contact and selected finish. The polycarbonate
+  rest has a short plastic tap and softer scrape. The anodized aluminium
+  baseplate has a short clack, while stainless steel can ring.
+- Sliding sound follows friction and speed. Backplate contact has a soft rasp
+  on anodized aluminium and a quieter scrape on polished stainless steel.
 
 [Sound sources and licences](public/sounds/LICENSE.txt)
 

@@ -290,6 +290,8 @@ export function configureVariants({ panel, summary, status, model, records, mat,
   }
 
   function applyFinish() {
+    records[0].plateSound = bare[values.bottom] ? values.bottom : 'aluminium';
+    records[1].bodySound = values.base === 'pc' ? 'polycarbonate' : 'wood';
     const shade = values.top;
     if (shade === 'black') caseMaterial.color.copy(caseOriginal);
     else caseMaterial.color.set(anodized(shade));

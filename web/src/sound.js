@@ -35,6 +35,19 @@ function bump(context, softness, decay) {
   return buffer;
 }
 
+function polycarbonateTap(context) {
+  const rate = context.sampleRate;
+  const buffer = context.createBuffer(1, Math.ceil(rate * .10), rate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / rate;
+    const body = .54 * Math.sin(TAU * 630 * t) + .21 * Math.sin(TAU * 1190 * t);
+    const attack = .40 * (Math.random() * 2 - 1) * Math.exp(-t / .003);
+    samples[i] = Math.min(1, t / .0008) * (body * Math.exp(-t / .010) + attack);
+  }
+  return buffer;
+}
+
 const KNOCKS = { wood: ['wood-1', 'wood-2', 'wood-3'], metal: ['metal-1', 'metal-2', 'metal-3'],
   steel: ['steel-1', 'steel-2'], ring: ['ring-1', 'ring-2'] };
 const FILES = [...PRESSES.map(name => `press-${name}`), ...RELEASES.map(name => `release-${name}`),
@@ -84,6 +97,11 @@ const SCRAPES = {
   // Cloth over rubber: a dull brush without any hiss.
   cloth: { density: 420, body: .7, low: 70, high: 380, level: 1.5 },
   hard: { density: 320, body: .30, low: 1500, high: 6000, level: .40 },
+  polycarbonate: { density: 520, body: .44, low: 550, high: 2450, level: .36 },
+  // Anodizing has a soft, fine rasp. Polished steel slides more quietly with
+  // a slightly brighter overtone from the backplate.
+  aluminium: { density: 760, body: .68, low: 220, high: 2050, level: .19, resonance: 690 },
+  steel: { density: 920, body: .88, low: 470, high: 3800, level: .13, resonance: 1750 },
 };
 
 export async function decodeSamples(context, files) {
@@ -136,7 +154,8 @@ export function makeVoices(context, samples, destination = context.destination) 
   switches.connect(top).connect(boost);
 
   const matBump = bump(context, .032, .022);
-  const scrapes = Object.fromEntries(Object.entries(SCRAPES).map(([kind, { density, body, low, high }]) => {
+  const plasticTap = polycarbonateTap(context);
+  const scrapes = Object.fromEntries(Object.entries(SCRAPES).map(([kind, { density, body, low, high, resonance }]) => {
     const source = context.createBufferSource();
     source.buffer = grains(context, density, body);
     source.loop = true;
@@ -146,7 +165,16 @@ export function makeVoices(context, samples, destination = context.destination) 
     Object.assign(ceiling, { type: 'lowpass' }).frequency.value = high;
     const gain = context.createGain();
     gain.gain.value = 0;
-    source.connect(floor).connect(ceiling).connect(gain).connect(fit);
+    source.connect(floor).connect(ceiling);
+    if (resonance) {
+      const tone = context.createBiquadFilter();
+      tone.type = 'peaking';
+      tone.frequency.value = resonance;
+      tone.Q.value = 1.8;
+      tone.gain.value = 4;
+      ceiling.connect(tone).connect(gain);
+    } else ceiling.connect(gain);
+    gain.connect(fit);
     source.start();
     return [kind, { source, ceiling, gain, high }];
   }));
@@ -206,29 +234,41 @@ export function makeVoices(context, samples, destination = context.destination) 
         brightness: pressed && force < .4 ? 2600 + 34000 * force : 20000,
       });
     },
-    // What the body hit decides the sound: the mat, or the other object's wood
-    // or metal.
-    impact(kind, force, pan = 0, id = 'keyboard', steel = false) {
+    impact(kind, force, pan = 0, id = 'keyboard', plate, bodyMaterial) {
       const when = context.currentTime;
       const wobble = 1 + (Math.random() - .5) * .08;
+      const strike = (name, level, rate, brightness) => {
+        const choices = samples.knocks[name];
+        const choice = choices[Math.floor(Math.random() * choices.length)];
+        if (!choice) return;
+        play(choice.buffer, { when, start: choice.start, pan, level: level / choice.peak, rate: rate * wobble, brightness });
+      };
       if (kind === 'cloth') {
         const light = id === 'rest';
         play(matBump, { when, pan, level: (light ? .15 : .26) * force ** 1.2,
           rate: wobble * (light ? 1.2 : .9), brightness: 220 + 480 * force });
+        if (plate === 'aluminium') strike('metal', .042 * force ** 1.5, 1.18, 660);
+        if (bodyMaterial === 'polycarbonate') play(plasticTap, { when, pan,
+          level: .075 * force ** 1.35, rate: wobble, brightness: 380 + 480 * force });
         return;
       }
-      const strike = (name, level, rate, brightness) => {
-        const choice = samples.knocks[name][Math.floor(Math.random() * samples.knocks[name].length)];
-        if (!choice) return;
-        play(choice.buffer, { when, start: choice.start, pan, level: level / choice.peak, rate: rate * wobble, brightness });
-      };
-      if (steel) {
+      if (kind === 'polycarbonate') {
+        play(plasticTap, { when, pan, level: .32 * force ** 1.1,
+          rate: wobble, brightness: 1700 + 3300 * force });
+      }
+      if (plate === 'steel') {
         // The polished baseplate is a big, bare slab: a hard clonk that rings on.
-        strike(kind, .20 * force, kind === 'wood' ? 1.45 : 1.55, 1500 + 7000 * force);
+        if (kind !== 'polycarbonate') strike(kind, .20 * force, kind === 'wood' ? 1.45 : 1.55, 1500 + 7000 * force);
         strike('steel', .24 * force ** 1.1, .78, 3000 + 12000 * force);
         strike('ring', .24 * force ** 1.2, 2.3, 2500 + 8000 * force);
         return;
       }
+      if (plate === 'aluminium') {
+        if (kind === 'wood') strike('wood', .15 * force, 1.38, 1800 + 3600 * force);
+        strike('metal', .23 * force ** 1.1, 1.18, 1400 + 4500 * force);
+        return;
+      }
+      if (kind === 'polycarbonate') return;
       if (kind === 'wood') {
         strike('wood', .34 * force ** 1.1, 1.45, 1200 + 6500 * force);
         strike('metal', .05 * force ** 1.5, 1.5, 1500 + 6000 * force);

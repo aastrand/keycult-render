@@ -41,11 +41,11 @@ const LEANING = .06; // s
 const LEANING_JOLT = .4; // m/s
 const SLIDE_SPEED = .012; // m/s
 // Friction power, in watts, at which each kind of sliding is at its loudest.
-const SLIDES = { keys: 2.5, cloth: 22, hard: 6 };
+const SLIDES = { keys: 2.5, cloth: 22, hard: 6, polycarbonate: 6, aluminium: 6, steel: 6 };
 // The aluminum strip along the front of the wrist rest starts here.
 const STRIP = .049;
-// Stainless steel covers the keyboard's underside and the lower part of its rear.
-const STEEL = { rear: -.1336, seam: 0.01695 };
+// The baseplate covers the underside and lower rear face.
+const PLATE = { rear: -.1336, seam: 0.01695 };
 
 export async function makePhysics(records, { matCenterZ, restGap }, emit = SILENT) {
   // The pads sink half a millimeter into the cloth.
@@ -158,18 +158,27 @@ export async function makePhysics(records, { matCenterZ, restGap }, emit = SILEN
         facing.copy(manifold.normal());
         relative.addScaledVector(facing, -relative.dot(facing));
         let kind = 'cloth';
-        let steel = false;
-        if (other) {
+        let plate;
+        if (other || record.id === 'keyboard') {
           turnBack.copy(record.body.rotation()).invert();
           const under = Math.abs(spin.copy(facing).applyQuaternion(turnBack).y) > .7;
           spin.copy(point).sub(record.body.translation()).applyQuaternion(turnBack);
-          steel = under ? spin.y < .006 : spin.z < STEEL.rear && spin.y < STEEL.seam;
+          const onPlate = under ? spin.y < .006 : spin.z < PLATE.rear && spin.y < PLATE.seam;
+          if (onPlate && a === record.collider) plate = record.plateSound ?? 'steel';
+        }
+        if (other) {
           turnBack.copy(other.body.rotation()).invert();
-          kind = point.sub(other.body.translation()).applyQuaternion(turnBack).z > STRIP ? 'metal' : 'wood';
+          const onStrip = point.sub(other.body.translation()).applyQuaternion(turnBack).z > STRIP;
+          kind = onStrip ? 'metal' : other.bodySound ?? 'wood';
         }
         pair.since = since + STEP;
-        contacts.push({ record, other, kind, steel, impulse, leaning: since > LEANING });
-        slid(other ? 'hard' : 'cloth', impulse / STEP, relative.length());
+        contacts.push({ record, other, kind, plate, impulse, leaning: since > LEANING });
+        let scrape = 'cloth';
+        if (other) {
+          if (plate === 'aluminium' || plate === 'steel') scrape = plate;
+          else scrape = kind === 'polycarbonate' ? kind : 'hard';
+        }
+        slid(scrape, impulse / STEP, relative.length());
       });
     }
   }
@@ -196,7 +205,7 @@ export async function makePhysics(records, { matCenterZ, restGap }, emit = SILEN
     if (hit.leaning && jolt < LEANING_JOLT) return;
     hit.record.pause = IMPACT_PAUSE;
     if (hit.other) hit.other.pause = IMPACT_PAUSE;
-    emit.impact(hit.kind, Math.min(1, jolt / LOUDEST_IMPACT), record, hit.steel);
+    emit.impact(hit.kind, Math.min(1, jolt / LOUDEST_IMPACT), record, hit.plate);
   }
 
   function hearSlides(time) {
